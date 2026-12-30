@@ -33,7 +33,7 @@ def index():
     html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
     return HTMLResponse(html, headers={"Content-Type": "text/html; charset=utf-8"})
 
-app.mount("/assets", StaticFiles(directory=str(ROOT / "static" / "assets")), name="assets")
+app.mount("/assets", StaticFiles(directory=str(ROOT / "static" / "assets"), check_dir=False), name="assets")
 
 @app.post("/chat")
 def chat_route(req: ChatRequest):
