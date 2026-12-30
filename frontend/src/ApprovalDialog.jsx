@@ -22,7 +22,7 @@ export default function ApprovalDialog({ proposal, busy, onClose, onConfirm }) {
     <p className="citations">Policy: {proposal.citations.map((c) => <a className="cite" href={policyUrl(c)} target="_blank" rel="noreferrer" key={c}>{c}</a>)}</p>
     <p id="approval-warning" className="warning">This order cannot be refunded again. Only send this refund if the amount, reason and policy above are correct. If the gateway confirms no refund, the shipment will be reinstated.</p>
     <div className="actions">
-      <button onClick={onClose} disabled={busy}>Not now</button>
+      <button autoFocus onClick={onClose} disabled={busy}>Not now</button>
       <button className="primary" onClick={onConfirm} disabled={busy}>{busy ? 'Sending…' : `Send ${rupees(proposal.total_paise)}`}</button>
     </div>
   </dialog>
