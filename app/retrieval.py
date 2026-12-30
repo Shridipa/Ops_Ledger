@@ -141,13 +141,32 @@ def search_policy(query, limit=4):
         if similarity >= SEMANTIC_MIN_SIMILARITY:
             fused[index] = fused.get(index, 0.0) + 1.0 / (60 + rank)
 
+    # Filter semantic-only false positives with query-to-section lexical coverage.
+    # This prevents loosely related sections (for example, failed-payment handling)
+    # from appearing in a warranty answer merely because both mention refunds.
+    stopwords = {
+        "a", "an", "and", "are", "as", "at", "be", "can", "could", "does",
+        "for", "from", "get", "give", "how", "i", "if", "in", "is", "it",
+        "my", "of", "on", "or", "the", "their", "they", "to", "what", "when",
+        "which", "who", "will", "with", "would",
+    }
+    query_terms = {
+        token for token in expand_query(query)
+        if len(token) > 2 and token not in stopwords
+    }
     results = []
     for index, score in sorted(fused.items(), key=lambda item: item[1], reverse=True):
+        section_terms = set(tokenize(SECTIONS[index]["id"] + " " + SECTIONS[index]["text"]))
+        overlap = len(query_terms.intersection(section_terms))
+        minimum_overlap = 2 if len(query_terms) >= 3 else 1
+        if overlap < minimum_overlap:
+            continue
         results.append({
             **SECTIONS[index],
             "score": round(float(score), 6),
             "bm25_score": round(float(lexical_scores[index]), 4),
             "semantic_score": round(float(similarities.get(index, 0.0)), 4),
+            "query_overlap": overlap,
         })
         if len(results) >= limit:
             break
