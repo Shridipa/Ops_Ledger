@@ -18,6 +18,7 @@ class ChatRequest(BaseModel):
 
 class ApprovalRequest(BaseModel):
     chaos: bool = False
+    session_id: str | None = None
 
 @app.on_event("startup")
 def startup():
@@ -84,9 +85,29 @@ def api_chat(req: ChatRequest):
                                   {"label": "Restocking fee", "amount_paise": fee}]}
     return {**result, "proposal": proposal, "steps": result.get("trace", [])}
 
+def clear_session_pending_action(session_id, action_id):
+    if not session_id:
+        return
+    c = connect()
+    row = c.execute("SELECT state FROM sessions WHERE id=?", (session_id,)).fetchone()
+    if row:
+        try:
+            state = json.loads(row["state"] or "{}")
+        except (TypeError, ValueError):
+            state = {}
+        if state.get("pending_action") == action_id:
+            state["pending_action"] = None
+            c.execute("UPDATE sessions SET state=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                      (json.dumps(state), session_id))
+            c.commit()
+    c.close()
+
+
 @app.post("/api/actions/{action_id}/approve")
 def api_approve(action_id: str, req: ApprovalRequest):
     result = approve(action_id, req.chaos)
+    if result.get("status") in {"REFUNDED", "COMPENSATED", "ESCALATED", "CANCELLED"}:
+        clear_session_pending_action(req.session_id, action_id)
     status = result.get("status", "UNKNOWN")
     words = {"REFUNDED": "Refund sent successfully. The refund is recorded in the ledger.",
              "COMPENSATED": "The gateway confirmed no refund was sent. The shipment was safely reinstated.",
