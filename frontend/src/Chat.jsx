@@ -11,7 +11,7 @@ const POLICY_FILES = {
 const policyUrl = (citation) => {
   const prefix = String(citation).split(' ')[0]
   const file = POLICY_FILES[prefix]
-  return file ? `https://github.com/Shridipa/Ops_Ledger/blob/feature/hybrid-policy-retrieval/policies/${file}` : 'https://github.com/Shridipa/Ops_Ledger/tree/feature/hybrid-policy-retrieval/policies'
+  return file ? `https://github.com/Shridipa/Ops_Ledger/blob/main/policies/${file}` : 'https://github.com/Shridipa/Ops_Ledger/tree/main/policies'
 }
 
 const PRESETS = [
