@@ -1,4 +1,4 @@
-import uuid,sqlite3
+import uuid,sqlite3,json
 from pathlib import Path
 from fastapi import FastAPI,HTTPException
 from fastapi.responses import HTMLResponse
@@ -22,7 +22,21 @@ def index():
 @app.post("/chat")
 def chat_route(req:ChatRequest):return chat(req.message,req.session_id or str(uuid.uuid4()),req.chaos)
 @app.post("/actions/{action_id}/approve")
-def approve(action_id:str,chaos:bool=False):return Executor(chaos).approve(action_id)
+def approve(action_id:str,chaos:bool=False):
+    result=Executor(chaos).approve(action_id)
+    c=connect()
+    rows=c.execute("SELECT event,details,created_at FROM audit_log WHERE action_id=? ORDER BY id",(action_id,)).fetchall()
+    c.close()
+    events=[]
+    for row in rows:
+        try:details=json.loads(row["details"] or "{}")
+        except (TypeError,ValueError):details={"raw":row["details"]}
+        events.append({"type":"audit","event":row["event"],"details":details,"created_at":row["created_at"]})
+    retries=sum(1 for event in events if event["event"]=="GATEWAY_RETRY")
+    result["trace"]=events
+    result["chaos_mode"]=chaos
+    result["retry_count"]=retries
+    return result
 @app.get("/api/orders")
 def orders():
  c=connect(); rows=[dict(x) for x in c.execute("SELECT o.id,o.product,o.status,o.delivery_date,o.defective,a.tier FROM orders o JOIN accounts a ON a.id=o.account_id ORDER BY o.id")];c.close();return rows
