@@ -185,6 +185,7 @@ def _policy_answer(message):
             "type": "retrieval",
             "section": hit["id"],
             "source": hit["source"],
+            "excerpt": hit["text"][:500],
             "score": hit.get("score"),
             "bm25_score": hit.get("bm25_score"),
             "semantic_score": hit.get("semantic_score"),
