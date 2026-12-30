@@ -105,7 +105,7 @@ def test_order_specific_policy_question_explains_delivery_date_without_proposing
     assert "replaces RF §3.2's 15% rate" in result["reply"]
     assert "AD §1" in result["citations"]
     assert "AD §2" in result["citations"]
-    assert "no payment action has been taken" in result["reply"]
+    assert "did not create a new refund proposal or trigger a payment action" in result["reply"]
     assert "action" not in result
 
 
@@ -207,5 +207,5 @@ def test_policy_followup_uses_current_order_for_delivery_date_explanation(monkey
     assert "10%" in result["reply"]
     assert "AD §1" in result["citations"]
     assert "AD §2" in result["citations"]
-    assert "no payment action has been taken" in result["reply"]
+    assert "did not create a new refund proposal or trigger a payment action" in result["reply"]
     assert "action" not in result
