@@ -20,8 +20,11 @@ class Executor:
   if row["status"]!="PENDING":c.commit();c.close();return {"status":row["status"],"result":row["result"]}
   changed=c.execute("UPDATE actions SET status='EXECUTING' WHERE id=? AND status='PENDING'",(action_id,)).rowcount
   if not changed:c.commit();c.close();return {"status":"ALREADY_CLAIMED"}
-  q=c.execute("SELECT * FROM quotes WHERE id=?",(row["quote_id"],)).fetchone();o=c.execute("SELECT o.*,a.tier,(SELECT COUNT(*) FROM refunds r JOIN orders z ON z.id=r.order_id WHERE z.account_id=o.account_id) prior_refunds FROM orders o JOIN accounts a ON a.id=o.account_id WHERE o.id=?",(q["order_id"],)).fetchone();key=row["idempotency_key"]
-  if not q or not o:c.execute("UPDATE actions SET status='ESCALATED' WHERE id=?",(action_id,));audit(c,action_id,"ESCALATED_MISSING_DATA");c.commit();c.close();return {"status":"ESCALATED","reason":"Order or quote missing"}
+  q=c.execute("SELECT * FROM quotes WHERE id=?",(row["quote_id"],)).fetchone()
+  if not q:
+   c.execute("UPDATE actions SET status='ESCALATED' WHERE id=?",(action_id,));audit(c,action_id,"ESCALATED_MISSING_DATA");c.commit();c.close();return {"status":"ESCALATED","reason":"Order or quote missing"}
+  o=c.execute("SELECT o.*,a.tier,a.region,(SELECT COUNT(*) FROM refunds r JOIN orders z ON z.id=r.order_id WHERE z.account_id=o.account_id AND date(r.created_at) >= date(?, '-90 days') AND date(r.created_at) <= date(?)) prior_refunds_90d FROM orders o JOIN accounts a ON a.id=o.account_id WHERE o.id=?",(AS_OF.isoformat(),AS_OF.isoformat(),q["order_id"])).fetchone();key=row["idempotency_key"]
+  if not o:c.execute("UPDATE actions SET status='ESCALATED' WHERE id=?",(action_id,));audit(c,action_id,"ESCALATED_MISSING_DATA");c.commit();c.close();return {"status":"ESCALATED","reason":"Order or quote missing"}
   decision=evaluate(dict(o),q["reason"],AS_OF)
   if not decision.eligible or decision.amount_paise!=q["amount_paise"]:c.execute("UPDATE actions SET status='CANCELLED',result=? WHERE id=?",(json.dumps({"reason":"Eligibility changed before approval"}),action_id));audit(c,action_id,"CANCELLED_RECHECK_FAILED");c.commit();c.close();return {"status":"CANCELLED","reason":"Eligibility changed; request a new quote"}
   audit(c,action_id,"CLAIMED",{"key":key});c.commit()
