@@ -78,3 +78,16 @@ def test_fraud_escalation_requires_both_thresholds():
 def test_refunded_order_is_rejected():
     d = evaluate(order(5, status="REFUNDED"), "change mind", TODAY)
     assert not d.eligible and d.sections == ["PY §2"]
+
+
+def test_warranty_expires_after_12_months():
+    d = evaluate(order(366, defective=1), "defective", TODAY)
+    assert not d.eligible
+    assert "WR §3" in d.sections
+
+
+def test_refund_lookup_exposes_90_day_counter_and_region():
+    from app.agent import dispatch
+    result = dispatch("lookup_order", {"order_id": "ORD-9003"})
+    assert result["region"]
+    assert "prior_refunds_90d" in result
