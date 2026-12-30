@@ -1,12 +1,12 @@
 import re
-CITATION=re.compile(r"[A-Z]{2} §\\d+\\.\\d+")
+CITATION=re.compile(r"[A-Z]{2} §\d+\.\d+")
 def check_answer(answer,evidence):
  allowed=set();numbers=set()
  for item in evidence:
   allowed.update(item.get("sections",[]));numbers.update(str(x).replace(",","") for x in item.get("numbers",[]))
  citations=CITATION.findall(answer);bad=[x for x in citations if x not in allowed]
  clean=CITATION.sub("",answer)
- numeric=re.findall(r"₹?\\s*\\d[\\d,]*(?:\\.\\d+)?%?",clean)
+ numeric=re.findall(r"₹?\s*\d[\d,]*(?:\.\d+)?%?",clean)
  invalid=[]
  for token in numeric:
   raw=token.replace("₹","").replace(",","").replace("%","").strip()
