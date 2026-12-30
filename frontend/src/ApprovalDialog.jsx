@@ -4,7 +4,7 @@ import { rupees } from './api.js'
 const POLICY_FILES = { RF: 'refund-policy.md', AD: '02_refund_addendum_2026_10.md', DG: '09_damaged_defective.md', AT: '07_account_tiers.md', WR: '05_warranty.md', RG: '06_regional_exceptions.md', FE: '04_fraud_escalation.md', PY: '10_payments.md', SH: '03_shipping_sla.md', CN: '08_cancellation.md' }
 const policyUrl = (citation) => {
   const file = POLICY_FILES[String(citation).split(' ')[0]]
-  return file ? `https://github.com/Shridipa/Ops_Ledger/blob/feature/hybrid-policy-retrieval/policies/${file}` : 'https://github.com/Shridipa/Ops_Ledger/tree/feature/hybrid-policy-retrieval/policies'
+  return file ? `https://github.com/Shridipa/Ops_Ledger/blob/main/policies/${file}` : 'https://github.com/Shridipa/Ops_Ledger/tree/main/policies'
 }
 export default function ApprovalDialog({ proposal, busy, onClose, onConfirm }) {
   const ref = useRef(null)
