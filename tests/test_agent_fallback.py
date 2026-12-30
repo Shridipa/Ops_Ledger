@@ -166,3 +166,46 @@ def test_chat_routes_order_policy_explanation_before_model_tools(monkeypatch):
     assert "10%" in result["reply"]
     assert result["fallback"] is True
     assert result["citations"] == ["RF §1", "AD §1", "AD §2"]
+
+def test_policy_followup_uses_current_order_for_delivery_date_explanation(monkeypatch):
+    from app.agent import chat
+
+    monkeypatch.setattr("app.agent.get_session", lambda session_id: {
+        "history": [],
+        "current_order": "ORD-9003",
+        "reason": "change of mind",
+        "pending_action": None,
+    })
+    monkeypatch.setattr("app.agent.save_session", lambda session_id, state: None)
+    monkeypatch.setattr(
+        "app.agent.lookup_order",
+        lambda order_id: {
+            "id": order_id,
+            "delivery_date": "2026-12-15",
+            "status": "DELIVERED",
+            "tier": "Standard",
+            "region": "South",
+            "defective": 0,
+        },
+    )
+    monkeypatch.setattr(
+        "app.agent.model_turn",
+        lambda *args: (_ for _ in ()).throw(
+            AssertionError("Order-specific policy follow-ups must bypass model tool selection")
+        ),
+    )
+
+    result = chat(
+        "Why does the 10% restocking fee apply instead of 15%? "
+        "Explain using the delivery date and the October 2026 addendum.",
+        "policy-followup-test",
+    )
+
+    assert "Order ORD-9003" in result["reply"]
+    assert "2026-12-15" in result["reply"]
+    assert "day 15" in result["reply"]
+    assert "10%" in result["reply"]
+    assert "AD §1" in result["citations"]
+    assert "AD §2" in result["citations"]
+    assert "no payment action has been taken" in result["reply"]
+    assert "action" not in result
