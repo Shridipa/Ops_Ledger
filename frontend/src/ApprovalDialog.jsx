@@ -20,7 +20,7 @@ export default function ApprovalDialog({ proposal, busy, onClose, onConfirm }) {
     <p className="muted"><b>Order {proposal.order_id}</b><br />Reason: {proposal.reason}</p>
     <table><tbody>{proposal.lines.map((l) => <tr key={l.label}><td>{l.label}</td><td className="money">{rupees(l.amount_paise)}</td></tr>)}</tbody></table>
     <p className="citations">Policy: {proposal.citations.map((c) => <a className="cite" href={policyUrl(c)} target="_blank" rel="noreferrer" key={c}>{c}</a>)}</p>
-    <p id="approval-warning" className="warning">This order cannot be refunded again. Only send this refund if the amount, reason and policy above are correct. If the gateway confirms no refund, the shipment will be reinstated.</p>
+    <p id="approval-warning" className="warning">Approving submits this refund to the payment gateway. If successful, it is recorded and cannot be undone here; duplicate refunds are blocked. If the gateway confirms no refund occurred, the shipment is reinstated. If the gateway status is uncertain, the request is escalated for review. Check the amount, reason and policy above before sending.</p>
     <div className="actions">
       <button autoFocus onClick={onClose} disabled={busy}>Not now</button>
       <button className="primary" onClick={onConfirm} disabled={busy}>{busy ? 'Sending…' : `Send ${rupees(proposal.total_paise)}`}</button>
