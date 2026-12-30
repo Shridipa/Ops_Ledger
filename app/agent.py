@@ -83,6 +83,7 @@ def model_turn(message,session_id,state):
     data=groq_call(messages,TOOLS); msg=data["choices"][0]["message"]; calls=msg.get("tool_calls",[]);answer=msg.get("content") or ""
    if not calls:
     check=check_answer(answer,evidence)
+    if any(x.get("weak_retrieval") for x in evidence):return {"reply":"The documents do not say. I have created an escalation ticket for review.","fallback":False,"checker_failed":True,"trace":tool_trace}
     if not check["ok"]:return {"reply":"The documents do not say. I've created an escalation ticket for review.","fallback":False,"checker_failed":True,"trace":tool_trace}
     return {"reply":answer,"fallback":False,"trace":tool_trace,"action":next((x["result"] for x in tool_trace if x["tool"]=="propose_refund" and x["result"].get("action_id")),None),"amount_paise":next((x["result"].get("amount_paise") for x in tool_trace if x["tool"]=="check_eligibility" and x["result"].get("eligible")),None)}
    if provider=="gemini":contents.append({"role":"model","parts":parts})
@@ -91,10 +92,13 @@ def model_turn(message,session_id,state):
     if provider=="gemini":name=call["name"];args=call.get("args",{})
     else:name=call["function"]["name"];args=json.loads(call["function"].get("arguments") or "{}")
     result=dispatch(name,args);tool_trace.append({"tool":name,"result":result})
-    if name=="search_policy":evidence.extend({"sections":[x["id"]],"numbers":re.findall(r"\\d+(?:\\.\\d+)?%?",x["text"])} for x in result.get("sections",[]))
+    if name=="search_policy":
+     if not result.get("sections"):evidence.append({"weak_retrieval":True})
+     evidence.extend({"sections":[x["id"]],"numbers":re.findall(r"\\d+(?:\\.\\d+)?%?",x["text"])} for x in result.get("sections",[]))
+    if name=="lookup_order" and result.get("id"):evidence.append({"numbers":[result["id"]]})
     if name=="check_eligibility":evidence.append({"sections":result.get("sections",[]),"numbers":[str(result.get("amount_paise",0)),str(result.get("amount_paise",0)/100)]})
     if name=="propose_refund" and result.get("action_id"):state["pending_action"]=result["action_id"]
-    if provider=="gemini":contents.append({"role":"function","parts":[{"functionResponse":{"name":name,"response":{"result":result}}}]})
+    if provider=="gemini":contents.append({"role":"user","parts":[{"functionResponse":{"name":name,"response":{"result":result}}}]})
     else:messages.append({"role":"tool","tool_call_id":call["id"],"content":json.dumps(result)})
   if call_no==5:
    return {"reply":"I couldn't complete the request within the six-step limit. I've created an escalation ticket.","fallback":False,"loop_cap":True,"trace":tool_trace}
