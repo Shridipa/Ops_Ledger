@@ -10,6 +10,5 @@ __pycache__/
 # React/Vite build output
 frontend/node_modules/
 frontend/dist/
-frontend/package-lock.json
 static/index.html
 static/assets/
