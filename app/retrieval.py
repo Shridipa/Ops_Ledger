@@ -159,7 +159,10 @@ def search_policy(query, limit=4):
         section_terms = set(tokenize(SECTIONS[index]["id"] + " " + SECTIONS[index]["text"]))
         overlap = len(query_terms.intersection(section_terms))
         minimum_overlap = 2 if len(query_terms) >= 3 else 1
-        if overlap < minimum_overlap:
+        # Keep BM25-backed hits even when the query uses broad paraphrases
+        # (e.g. "money back"). Apply the stricter overlap gate only to
+        # semantic-only candidates, which are the source of unrelated matches.
+        if lexical_scores[index] <= 0 and overlap < minimum_overlap:
             continue
         results.append({
             **SECTIONS[index],
