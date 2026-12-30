@@ -14,7 +14,8 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [sent, setSent] = useState(null)
+  const [outcome, setOutcome] = useState(null)
+  const [highlightOrder, setHighlightOrder] = useState(null)
 
   async function refresh() { setData(await api.getState()) }
   useEffect(() => { refresh().catch((e) => setError(e.message)).finally(() => setLoading(false)) }, [])
@@ -38,7 +39,7 @@ export default function App() {
 
   const send = (text) => run(async () => {
     setMessages((m) => [...m, { from: 'user', text }])
-    setProposal(null); setSent(null)
+    setProposal(null); setOutcome(null)
     show(await api.sendChat(session, text, chaos))
   })
 
@@ -47,7 +48,7 @@ export default function App() {
     const order = proposal.order_id
     setOpen(false)
     const res = await api.approve(proposal.action_id, chaos)
-    show(res); setSent(order)
+    show(res); setOutcome(res.result || null); setHighlightOrder(order)
     if (res.retry_count > 0) setMessages((m) => [...m, { from: 'agent', text: `Recovery complete: ${res.retry_count} simulated gateway failures were retried using the same refund request key.` }])
   })
 
@@ -55,17 +56,17 @@ export default function App() {
     if (!window.confirm('Reset all demo refunds, actions and gateway attempt counters?')) return
     run(async () => {
       await api.reset()
-      setMessages([]); setProposal(null); setSent(null); setData({ orders: [], refunds: [], steps: [] })
+      setMessages([]); setProposal(null); setOutcome(null); setHighlightOrder(null); setData({ orders: [], refunds: [], steps: [] })
       setSession(crypto.randomUUID())
     })
   }
 
-  const result = sent ? data.refunds.find((r) => r.order_id === sent)?.state : null
+  const result = outcome
   return <>
     <main>
       <Chat messages={messages} proposal={proposal} busy={busy} error={error} result={result}
         onSend={send} onReview={() => setOpen(true)} onChaos={() => setChaos(true)} />
-      <Tables {...data} loading={loading} chaos={chaos} onChaos={setChaos} onReset={resetDemo} />
+      <Tables {...data} loading={loading} chaos={chaos} highlightOrder={highlightOrder} onChaos={setChaos} onReset={resetDemo} />
     </main>
     {open && proposal && <ApprovalDialog proposal={proposal} busy={busy} onClose={() => setOpen(false)} onConfirm={confirm} />}
   </>
