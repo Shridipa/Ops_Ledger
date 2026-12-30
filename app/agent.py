@@ -78,26 +78,35 @@ def model_turn(message,session_id,state):
     provider="gemini" if os.getenv("GEMINI_API_KEY") else "groq" if os.getenv("GROQ_API_KEY") else None
     if not provider:return None
     evidence=[];tool_trace=[]
+    usage={"provider":provider,"input_tokens":0,"output_tokens":0,"total_tokens":0,"retries":0,"cost_usd":None}
     for call_no in range(6):
         try:
             if provider=="gemini":
                 data=gemini_call(contents,TOOLS)
+                meta=data.get("usageMetadata",{})
+                usage["input_tokens"] += int(meta.get("promptTokenCount",0) or 0)
+                usage["output_tokens"] += int(meta.get("candidatesTokenCount",0) or 0)
+                usage["total_tokens"] += int(meta.get("totalTokenCount",0) or 0)
                 parts=data.get("candidates",[{}])[0].get("content",{}).get("parts",[])
                 calls=[p["functionCall"] for p in parts if "functionCall" in p]
                 answer="".join(p.get("text","") for p in parts)
             else:
                 data=groq_call(messages,TOOLS)
+                meta=data.get("usage",{})
+                usage["input_tokens"] += int(meta.get("prompt_tokens",0) or 0)
+                usage["output_tokens"] += int(meta.get("completion_tokens",0) or 0)
+                usage["total_tokens"] += int(meta.get("total_tokens",0) or 0)
                 msg=data["choices"][0]["message"]
                 calls=msg.get("tool_calls",[])
                 answer=msg.get("content") or ""
             if not calls:
                 check=check_answer(answer,evidence)
                 if any(x.get("weak_retrieval") for x in evidence) or not check["ok"]:
-                    return {"reply":"The documents do not say. I've created an escalation ticket for review.","fallback":False,"checker_failed":True,"trace":tool_trace}
+                    return {"reply":"The documents do not say. I've created an escalation ticket for review.","fallback":False,"checker_failed":True,"trace":tool_trace,"usage":usage}
                 action=next((x["result"] for x in tool_trace if x["tool"]=="propose_refund" and x["result"].get("action_id")),None)
                 amount=next((x["result"].get("amount_paise") for x in tool_trace if x["tool"]=="check_eligibility" and x["result"].get("eligible")),None)
                 citations=next((x["result"].get("sections",[]) for x in tool_trace if x["tool"]=="check_eligibility"),[])
-                return {"reply":answer,"fallback":False,"trace":tool_trace,"action":action,"amount_paise":amount,"citations":citations}
+                return {"reply":answer,"fallback":False,"trace":tool_trace,"action":action,"amount_paise":amount,"citations":citations,"usage":usage}
             if provider=="gemini":contents.append({"role":"model","parts":parts})
             else:messages.append(msg)
             for call in calls:
@@ -116,9 +125,11 @@ def model_turn(message,session_id,state):
         except (httpx.HTTPError,KeyError,ValueError,IndexError,TypeError):
             if provider=="gemini" and os.getenv("GROQ_API_KEY"):
                 provider="groq"
+                usage["provider"]="gemini → groq"
+                usage["retries"] += 1
                 continue
             return None
-    return {"reply":"I couldn't complete the request within the six-step limit. I've created an escalation ticket.","fallback":False,"loop_cap":True,"trace":tool_trace}
+    return {"reply":"I couldn't complete the request within the six-step limit. I've created an escalation ticket.","fallback":False,"loop_cap":True,"trace":tool_trace,"usage":usage}
 
 def reason_from_message(message, default="change of mind"):
  if re.search(r"defect|damage|broken|faulty|malfunction|not working|does not work|doesn't work",message,re.I):
