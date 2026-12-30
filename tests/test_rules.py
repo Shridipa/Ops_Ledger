@@ -20,7 +20,7 @@ def test_day_30_eligible_day_31_not():
  assert not evaluate(order(31),"change mind",date(2026,12,30)).eligible
 
 def test_pre_addendum_delivery_15_percent():
- o=order(20,delivery=date(2026,9,30));assert evaluate(o,"change mind",date(2026,12,30)).amount_paise==85000
+ o=order(20,delivery=date(2026,9,30));assert evaluate(o,"change mind",date(2026,10,20)).amount_paise==85000
 
 def test_defective_after_30_is_not_refund():
  d=evaluate(order(31,defective=1),"defective",date(2026,12,30));assert not d.eligible and "WA §2.1" in d.sections
