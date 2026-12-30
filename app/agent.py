@@ -379,8 +379,8 @@ def chat(message,session_id,chaos=False):
         result=explain_order_policy(explicit_order or state["current_order"])
     elif (
         explicit_order
-        and re.search(r"\\b(customer note|customer notes|note says|message says)\\b", message, re.I)
-        and re.search(r"\\b(refund|return)\\b", message, re.I)
+        and re.search(r"\b(customer note|customer notes|note says|message says)\b", message, re.I)
+        and re.search(r"\b(refund|return)\b", message, re.I)
     ):
         # Keep quoted customer-note content out of the model tool loop. The
         # deterministic rules engine evaluates the order and reason instead.
