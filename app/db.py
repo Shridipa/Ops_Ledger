@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS gateway_ledger(id TEXT PRIMARY KEY,idempotency_key TE
 CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id TEXT,reason TEXT,status TEXT,created_at TEXT);
 CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY AUTOINCREMENT,action_id TEXT,event TEXT,details TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,state TEXT,updated_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE IF NOT EXISTS gateway_attempts(order_id TEXT PRIMARY KEY,n INTEGER NOT NULL);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_refunds_order ON refunds(order_id);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_refunds_key ON refunds(idempotency_key);
 CREATE UNIQUE INDEX IF NOT EXISTS ux_gateway_key ON gateway_ledger(idempotency_key);
