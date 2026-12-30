@@ -67,3 +67,65 @@ def test_policy_question_does_not_reuse_previous_order(monkeypatch):
     assert "general policy information" in result["reply"]
     assert result["citations"] == ["WR §2 Remedy"]
     assert result["fallback"] is True
+
+
+def test_order_specific_policy_question_explains_delivery_date_without_proposing_refund(monkeypatch):
+    from app.agent import explain_order_policy
+
+    monkeypatch.setattr(
+        "app.agent.lookup_order",
+        lambda order_id: {
+            "id": order_id,
+            "delivery_date": "2026-12-15",
+            "status": "DELIVERED",
+            "tier": "Standard",
+            "region": "South",
+            "defective": 0,
+        },
+    )
+    monkeypatch.setattr(
+        "app.agent.propose_refund",
+        lambda quote_id: (_ for _ in ()).throw(
+            AssertionError("An informational policy question must not propose a refund")
+        ),
+    )
+
+    state = {"current_order": "ORD-9003", "reason": "change of mind", "pending_action": None}
+    result = keyword_reply(
+        "The original refund policy says 15%, but the October 2026 addendum says 10%. "
+        "Which applies to ORD-9003? Check its delivery date and explain.",
+        "policy-explanation-test",
+        state,
+    )
+
+    assert "2026-12-15" in result["reply"]
+    assert "day 15" in result["reply"]
+    assert "on or after 1 October 2026" in result["reply"]
+    assert "10%" in result["reply"]
+    assert "replaces RF §3.2's 15% rate" in result["reply"]
+    assert "AD §1" in result["citations"]
+    assert "AD §2" in result["citations"]
+    assert "no payment action has been taken" in result["reply"]
+    assert "action" not in result
+
+
+def test_order_policy_explanation_keeps_15_percent_for_pre_addendum_delivery(monkeypatch):
+    from app.agent import explain_order_policy
+
+    monkeypatch.setattr(
+        "app.agent.lookup_order",
+        lambda order_id: {
+            "id": order_id,
+            "delivery_date": "2026-09-30",
+            "status": "DELIVERED",
+            "tier": "Standard",
+            "region": "West",
+            "defective": 0,
+        },
+    )
+
+    result = explain_order_policy("ORD-9003")
+    assert "before 1 October 2026" in result["reply"]
+    assert "original 15% rate remains applicable" in result["reply"]
+    assert "RF §3" in result["citations"]
+    assert "AD §2" not in result["citations"]
