@@ -127,16 +127,16 @@ def reason_from_message(message, default="change of mind"):
   return "change of mind"
  return default
 
-ORDER_ID_RE = re.compile(r"\\bORD(?:[\\s-]*)(\\d{4,})\\b", re.I)
+ORDER_ID_RE = re.compile(r"\bORD(?:[\s-]*)(\d{4,})\b", re.I)
 POLICY_QUESTION_RE = re.compile(
-    r"\\b(warranty|faulty|defective|damaged|broken|repair|replacement|"
+    r"\b(warranty|faulty|defective|damaged|broken|repair|replacement|"
     r"after the|outside the|return window|refund window|policy|eligible|"
-    r"can i|can they|could i|what happens|how long|does the policy)\\b",
+    r"can i|can they|could i|what happens|how long|does the policy)\b",
     re.I,
 )
 ORDER_FOLLOWUP_RE = re.compile(
-    r"\\b(that order|same order|this order|its refund|that refund|"
-    r"for that one|for this one|the order i mentioned)\\b",
+    r"\b(that order|same order|this order|its refund|that refund|"
+    r"for that one|for this one|the order i mentioned)\b",
     re.I,
 )
 
@@ -150,7 +150,7 @@ def is_policy_question(message):
     text = (message or "").strip()
     return bool(
         POLICY_QUESTION_RE.search(text)
-        and ("?" in text or re.match(r"^(can|could|what|how|when|does|is|are)\\b", text, re.I))
+        and ("?" in text or re.match(r"^(can|could|what|how|when|does|is|are)\b", text, re.I))
     )
 
 
@@ -160,15 +160,15 @@ def _policy_answer(message):
         return None
     parts = []
     for hit in hits[:3]:
-        excerpt = re.sub(r"\\s+", " ", hit["text"]).strip()
+        excerpt = re.sub(r"\s+", " ", hit["text"]).strip()
         if len(excerpt) > 360:
             excerpt = excerpt[:357].rsplit(" ", 1)[0] + "..."
         if excerpt:
             parts.append(f"{hit['id']}: {excerpt}")
     return {
-        "reply": "Here is what the policy documents say:\\n"
-                 + "\\n".join(parts)
-                 + "\\nThis is general policy information, not an eligibility decision for a specific order.",
+        "reply": "Here is what the policy documents say:\n"
+                 + "\n".join(parts)
+                 + "\nThis is general policy information, not an eligibility decision for a specific order.",
         "citations": [hit["id"] for hit in hits[:3]],
         "fallback": True,
     }
