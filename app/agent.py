@@ -81,7 +81,7 @@ def model_turn(message,session_id,state):
    if not calls:
     check=check_answer(answer,evidence)
     if not check["ok"]:return {"reply":"The documents do not say. I've created an escalation ticket for review.","fallback":False,"checker_failed":True,"trace":tool_trace}
-    return {"reply":answer,"fallback":False,"trace":tool_trace}
+    return {"reply":answer,"fallback":False,"trace":tool_trace,"action":next((x["result"] for x in tool_trace if x["tool"]=="propose_refund" and x["result"].get("action_id")),None),"amount_paise":next((x["result"].get("amount_paise") for x in tool_trace if x["tool"]=="check_eligibility" and x["result"].get("eligible")),None)}
    if provider=="gemini":contents.append({"role":"model","parts":parts})
    else:messages.append(msg)
    for call in calls:
@@ -103,8 +103,8 @@ def model_turn(message,session_id,state):
  return None
 
 def keyword_reply(message,session_id,state):
- oid=re.search(r"ORD-\\d+",message.upper()); reason="defective item" if re.search(r"defect|damage|broken",message,re.I) else "change of mind"
- if not oid and state.get("current_order"):oid=re.search(r"ORD-\\d+",state["current_order"])
+ oid=re.search(r"ORD-\d+",message.upper()); reason="defective item" if re.search(r"defect|damage|broken",message,re.I) else "change of mind"
+ if not oid and state.get("current_order"):oid=re.search(r"ORD-\d+",state["current_order"])
  if oid:
   order_id=oid.group();o=lookup_order(order_id)
   if not o:
@@ -119,7 +119,7 @@ def keyword_reply(message,session_id,state):
  c=connect();c.execute("INSERT INTO tickets(order_id,reason,status) VALUES(?,?,?)",(state.get("current_order"),"Unanswerable request: "+message[:120],"OPEN"));c.commit();c.close();return {"reply":"The documents do not say. I've created an escalation ticket for review.","fallback":True}
 
 def chat(message,session_id,chaos=False):
- state=get_session(session_id); oid=re.search(r"ORD-\\d+",message.upper()); new_order=oid.group() if oid else state.get("current_order"); new_reason="defective item" if re.search(r"defect|damage|broken",message,re.I) else state.get("reason") or "change of mind"
+ state=get_session(session_id); oid=re.search(r"ORD-\d+",message.upper()); new_order=oid.group() if oid else state.get("current_order"); new_reason="defective item" if re.search(r"defect|damage|broken",message,re.I) else state.get("reason") or "change of mind"
  if state.get("pending_action") and ((new_order and new_order!=state.get("current_order")) or (state.get("reason") and new_reason!=state.get("reason"))):cancel_pending(session_id,"Order or reason changed");state["pending_action"]=None
  if new_order:state["current_order"]=new_order
  state["reason"]=new_reason
