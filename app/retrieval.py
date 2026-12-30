@@ -7,7 +7,7 @@ def load_sections():
   text=p.read_text(encoding="utf-8"); current=None; body=[]
   for line in text.splitlines():
    if line.startswith("## "):
-    if current: out.append({"id":current,"text":"\\n".join(body),"source":p.name})
+    if current: out.append({"id":current,"text":"\n".join(body),"source":p.name})
     current=line[3:].strip(); body=[]
    elif current: body.append(line)
   if current: out.append({"id":current,"text":"\\n".join(body),"source":p.name})
