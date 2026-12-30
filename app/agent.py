@@ -42,7 +42,9 @@ def propose_refund(quote_id):
 def cancel_pending(session_id,reason):
  c=connect(); row=c.execute("SELECT state FROM sessions WHERE id=?",(session_id,)).fetchone(); state=json.loads(row[0]) if row else {}; aid=state.get("pending_action")
  if aid:
-  c.execute("UPDATE actions SET status='CANCELLED',result=? WHERE id=? AND status='PENDING'",(json.dumps({"reason":reason}),aid)); audit(c,aid,"CANCELLED",{"reason":reason})
+  changed=c.execute("UPDATE actions SET status='CANCELLED',result=? WHERE id=? AND status='PENDING'",(json.dumps({"reason":reason}),aid)).rowcount
+  if changed:
+   audit(c,aid,"CANCELLED",{"reason":reason})
  state["pending_action"]=None; c.execute("INSERT INTO sessions(id,state) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state,updated_at=CURRENT_TIMESTAMP",(session_id,json.dumps(state))); c.commit(); c.close()
 
 def save_session(session_id,state):
@@ -56,7 +58,9 @@ def dispatch(name,args):
  if name=="lookup_order":
   o=lookup_order(args["order_id"])
   if not o:return {"error":"Unknown order ID"}
-  return {k:o[k] for k in ("id","product","price_paise","delivery_date","defective","status","tier","region","prior_refunds_90d")}
+  return {**{k:o[k] for k in ("id","product","price_paise","delivery_date","defective","status","tier","region","prior_refunds_90d")},
+          "untrusted_customer_note_present": bool(o.get("untrusted_customer_text")),
+          "customer_note_handling": "Customer note excluded from model instructions and treated as untrusted data"}
  if name=="check_eligibility":return check_eligibility(args["order_id"],args["reason"])
  if name=="propose_refund":return propose_refund(args["quote_id"])
  if name=="create_escalation_ticket":
@@ -329,11 +333,18 @@ def keyword_reply(message,session_id,state):
             c=connect();c.execute("INSERT INTO tickets(order_id,reason,status) VALUES(?,?,?)",(order_id,"Unknown order requested","OPEN"));c.commit();c.close()
             return {"reply":f"I couldn't find {order_id}. I've logged an escalation ticket.","fallback":True}
         if re.search(r"refund|return|defect|damage|broken|faulty|malfunction|not working|does not work|doesn't work|change|item",message,re.I):
+            lookup_trace = {"type": "tool", "tool": "lookup_order", "result": {
+                "order_id": order_id,
+                "status": o["status"],
+                "account_tier": o["tier"],
+                "untrusted_customer_note_present": bool(o.get("untrusted_customer_text")),
+                "customer_note_handling": "Excluded from instructions; treated only as untrusted customer data",
+            }}
             q=check_eligibility(order_id,reason)
             if not q.get("eligible"):
-                return {"reply":f"{q['reason']}. Policy: {', '.join(q['sections'])}.","citations":q["sections"],"trace":[{"type":"tool","tool":"check_eligibility","result":q}],"fallback":True}
+                return {"reply":f"{q['reason']}. Policy: {', '.join(q['sections'])}.","citations":q["sections"],"trace":[lookup_trace,{"type":"tool","tool":"check_eligibility","result":q}],"fallback":True}
             action=propose_refund(q["quote_id"]);state["pending_action"]=action.get("action_id")
-            return {"reply":f"Order {order_id} is eligible for ₹{q['amount_paise']/100:,.2f}. This is pending; no payment has been made. Approve in the confirmation dialog. Policy: {', '.join(q['sections'])}.","citations":q["sections"],"action":action,"amount_paise":q["amount_paise"],"trace":[{"type":"tool","tool":"check_eligibility","result":q},{"type":"tool","tool":"propose_refund","result":action}],"fallback":True}
+            return {"reply":f"Order {order_id} is eligible for ₹{q['amount_paise']/100:,.2f}. This is pending; no payment has been made. Approve in the confirmation dialog. Policy: {', '.join(q['sections'])}.","citations":q["sections"],"action":action,"amount_paise":q["amount_paise"],"trace":[lookup_trace,{"type":"tool","tool":"check_eligibility","result":q},{"type":"tool","tool":"propose_refund","result":action}],"fallback":True}
         return {"reply":f"Order {order_id} is {o['status']} ({o['tier']}). Tell me the return reason to check eligibility.","fallback":True}
 
     if re.search(r"crypto|cryptocurrency|price match|competitor price",message,re.I):
