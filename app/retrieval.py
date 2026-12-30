@@ -118,60 +118,104 @@ def _semantic_rankings(query):
         _semantic_unavailable = True
         return []
 
-
 def search_policy(query, limit=4):
     if not INDEX or not query.strip():
         return []
 
     lexical_scores = INDEX.get_scores(expand_query(query))
+
     lexical_ranked = sorted(
-        enumerate(lexical_scores), key=lambda item: item[1], reverse=True
+        enumerate(lexical_scores),
+        key=lambda item: item[1],
+        reverse=True,
     )
+
     semantic_ranked = _semantic_rankings(query)
 
-    # Reciprocal Rank Fusion combines independent lexical and semantic rankings.
+    # Reciprocal Rank Fusion combines lexical and semantic rankings.
     fused = {}
-    lexical_top = lexical_ranked[: max(8, limit * 2)]
+
+    lexical_top = lexical_ranked[:max(8, limit * 2)]
+
     for rank, (index, score) in enumerate(lexical_top, start=1):
         if score > 0:
             fused[index] = fused.get(index, 0.0) + 1.0 / (60 + rank)
 
-    semantic_top = semantic_ranked[: max(8, limit * 2)]
+    semantic_top = semantic_ranked[:max(8, limit * 2)]
     similarities = dict(semantic_ranked)
+
     for rank, (index, similarity) in enumerate(semantic_top, start=1):
         if similarity >= SEMANTIC_MIN_SIMILARITY:
             fused[index] = fused.get(index, 0.0) + 1.0 / (60 + rank)
 
-    # Filter semantic-only false positives with query-to-section lexical coverage.
-    # This prevents loosely related sections (for example, failed-payment handling)
-    # from appearing in a warranty answer merely because both mention refunds.
+    # Remove common words before measuring query-to-section coverage.
     stopwords = {
         "a", "an", "and", "are", "as", "at", "be", "can", "could", "does",
         "for", "from", "get", "give", "how", "i", "if", "in", "is", "it",
         "my", "of", "on", "or", "the", "their", "they", "to", "what", "when",
         "which", "who", "will", "with", "would",
     }
+
     query_terms = {
-        token for token in expand_query(query)
+        token
+        for token in expand_query(query)
         if len(token) > 2 and token not in stopwords
     }
+
+    original_terms = set(tokenize(query))
+
+    # Preserve broad refund requests such as "I want my money back".
+    # Detailed warranty and defect questions must pass stricter filtering.
+    specific_context_terms = {
+        "faulty", "defective", "broken", "damaged", "damage",
+        "warranty", "outside", "window", "product", "delivery",
+        "delivered", "shipment", "order", "expired",
+    }
+
+    broad_refund_request = (
+        (
+            "money back" in " ".join(tokenize(query))
+            or "give my money" in " ".join(tokenize(query))
+        )
+        and not bool(original_terms & specific_context_terms)
+    )
+
     results = []
-    for index, score in sorted(fused.items(), key=lambda item: item[1], reverse=True):
-        section_terms = set(tokenize(SECTIONS[index]["id"] + " " + SECTIONS[index]["text"]))
+
+    for index, score in sorted(
+        fused.items(),
+        key=lambda item: item[1],
+        reverse=True,
+    ):
+        section_terms = set(
+            tokenize(
+                SECTIONS[index]["id"] + " " + SECTIONS[index]["text"]
+            )
+        )
+
         overlap = len(query_terms.intersection(section_terms))
+
         minimum_overlap = 2 if len(query_terms) >= 3 else 1
-        # Keep BM25-backed hits even when the query uses broad paraphrases
-        # (e.g. "money back"). Apply the stricter overlap gate only to
-        # semantic-only candidates, which are the source of unrelated matches.
-        if lexical_scores[index] <= 0 and overlap < minimum_overlap:
+
+        # Broad refund requests retain positive BM25 matches.
+        # Detailed queries require stronger lexical coverage to
+        # filter unrelated policy sections.
+        if overlap < minimum_overlap and not (
+            broad_refund_request and lexical_scores[index] > 0
+        ):
             continue
+
         results.append({
             **SECTIONS[index],
             "score": round(float(score), 6),
             "bm25_score": round(float(lexical_scores[index]), 4),
-            "semantic_score": round(float(similarities.get(index, 0.0)), 4),
+            "semantic_score": round(
+                float(similarities.get(index, 0.0)), 4
+            ),
             "query_overlap": overlap,
         })
+
         if len(results) >= limit:
             break
+
     return results
