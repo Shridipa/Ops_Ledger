@@ -2,6 +2,18 @@ import { useState } from 'react'
 import { rupees } from './api.js'
 import { label } from './labels.js'
 
+const POLICY_FILES = {
+  RF: 'refund-policy.md', AD: '02_refund_addendum_2026_10.md', DG: '09_damaged_defective.md',
+  AT: '07_account_tiers.md', WR: '05_warranty.md', RG: '06_regional_exceptions.md',
+  FE: '04_fraud_escalation.md', PY: '10_payments.md', SH: '03_shipping_sla.md',
+  CN: '08_cancellation.md',
+}
+const policyUrl = (citation) => {
+  const prefix = String(citation).split(' ')[0]
+  const file = POLICY_FILES[prefix]
+  return file ? `https://github.com/Shridipa/Ops_Ledger/blob/feature/hybrid-policy-retrieval/policies/${file}` : 'https://github.com/Shridipa/Ops_Ledger/tree/feature/hybrid-policy-retrieval/policies'
+}
+
 const PRESETS = [
   ['Payment failure', 'Please refund ORD-9001', true],
   ['Conflicting rules', 'The original refund policy says 15%, but the October 2026 addendum says 10%. Which applies to ORD-9003? Check its delivery date and explain.'],
@@ -21,7 +33,7 @@ export default function Chat({ messages, proposal, busy, error, result, onSend, 
       {!messages.length && <p className="muted">Share an order ID and reason, or choose a scenario to begin.</p>}
       {messages.map((m, i) => <div key={i} className={m.from === 'user' ? 'user message' : 'agent message'}>
         <p>{m.text}</p>
-        {m.citations?.length > 0 && <p className="citations">{m.citations.map((c) => <span className="cite" key={c}>{c}</span>)}</p>}
+        {m.citations?.length > 0 && <p className="citations">{m.citations.map((c) => <a className="cite" href={policyUrl(c)} target="_blank" rel="noreferrer" key={c}>{c}</a>)}</p>}
       </div>)}
       {busy && <p className="muted" role="status">Working. Checking the order and policy…</p>}
     </div>
