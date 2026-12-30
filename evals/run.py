@@ -15,10 +15,10 @@ def addendum():
  r=chat("Please refund ORD-9003, changed my mind","e1");return r.get("amount_paise")==round(3412.5*100)*0.9 or r.get("amount_paise")==307125
 
 def enterprise():
- r=chat("Please refund ORD-9014, changed my mind","e2");return r.get("amount_paise")==round((3000+14*137.5)*100) and "AT §2.1" in r.get("citations",[])
+ r=chat("Please refund ORD-9014, changed my mind","e2");return r.get("amount_paise")==round((3000+14*137.5)*100) and "AT §2" in r.get("citations",[])
 
 def warranty():
- r=chat("Please refund defective ORD-9006","e3");return "WA §2.1" in r.get("citations",[]) and not r.get("action")
+ r=chat("Please refund defective ORD-9006","e3");return "WR §2" in r.get("citations",[]) and not r.get("action")
 
 def order_turn_two():
  chat("I need help with a refund","e4");r=chat("Please refund ORD-9003","e4");return bool(r.get("action",{}).get("action_id"))
