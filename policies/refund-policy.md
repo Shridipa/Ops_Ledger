@@ -1,12 +1,14 @@
-# Refund Policy
-## RF §2.1
-Non-defective items may be refunded within 30 calendar days of delivery. The delivery date controls the window.
-## RF §2.2
-A confirmed defective item reported within the 30-day refund window is eligible for a full refund. Defective goods do not incur restocking fees.
-## RF §3.2
-For non-defective Standard account orders delivered before 1 October 2026 and returned after 14 days, a 15% restocking fee applies.
-## RF §5.1
-An order may receive at most one refund. Partial refunds are not supported.
+# RF: Refund Policy
+Effective 1 January 2026.
 
-## RF §1.0
-Precedence order: fraud escalation hold overrides all refund paths; eligibility windows and order status are checked next; defective-item full-refund waiver applies within 30 days; Enterprise tier waives restocking fees; delivery date selects the dated addendum fee (10%) or prior general fee (15%); no refund is permitted after day 30, where warranty repair or replacement may apply. A completed refund always blocks another refund.
+## RF §1 Precedence
+When rules disagree, apply the first that matches: (1) fraud escalation (FE §2), (2) a dated addendum, for the orders it covers, (3) defective-item, regional and account-tier exceptions, (4) this general policy.
+
+## RF §2 Refund window
+2.1 A delivered order may be refunded up to and including day 30. Day 0 is the delivery date.
+2.2 After the window, no refund is given. Defects may still be covered under warranty (WR §2).
+
+## RF §3 Restocking fee
+3.1 No restocking fee applies from day 0 to day 14.
+3.2 From day 15, the restocking fee is 15% of the item amount. See AD §2 for newer orders.
+3.3 The fee is waived for defective items (DG §2) and Enterprise accounts (AT §2).
