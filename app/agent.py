@@ -71,43 +71,54 @@ def groq_call(messages,tools):
  r=httpx.post("https://api.groq.com/openai/v1/chat/completions",headers={"Authorization":f"Bearer {key}"},json={"model":model,"messages":messages,"tools":defs,"tool_choice":"auto","temperature":0.1},timeout=35);r.raise_for_status();return r.json()
 
 def model_turn(message,session_id,state):
- history=state.get("history",[])[-8:]; messages=[{"role":"system","content":SYSTEM},*history,{"role":"user","content":message}]; contents=[{"role":"user" if x["role"]=="user" else "model","parts":[{"text":x["content"]}]} for x in history if x["role"] in ("user","assistant")];contents.append({"role":"user","parts":[{"text":message}]})
- provider="gemini" if os.getenv("GEMINI_API_KEY") else "groq" if os.getenv("GROQ_API_KEY") else None
- if not provider:return None
- evidence=[]; tool_trace=[]
- for call_no in range(6):
-  try:
-   if provider=="gemini":
-    data=gemini_call(contents,TOOLS); parts=data.get("candidates",[{}])[0].get("content",{}).get("parts",[]); calls=[p["functionCall"] for p in parts if "functionCall" in p]; answer="".join(p.get("text","") for p in parts)
-   else:
-    data=groq_call(messages,TOOLS); msg=data["choices"][0]["message"]; calls=msg.get("tool_calls",[]);answer=msg.get("content") or ""
-   if not calls:
-    check=check_answer(answer,evidence)
-    if any(x.get("weak_retrieval") for x in evidence):return {"reply":"The documents do not say. I have created an escalation ticket for review.","fallback":False,"checker_failed":True,"trace":tool_trace}
-    if not check["ok"]:return {"reply":"The documents do not say. I've created an escalation ticket for review.","fallback":False,"checker_failed":True,"trace":tool_trace}
-    return {"reply":answer,"fallback":False,"trace":tool_trace,"action":next((x["result"] for x in tool_trace if x["tool"]=="propose_refund" and x["result"].get("action_id")),None),"amount_paise":next((x["result"].get("amount_paise") for x in tool_trace if x["tool"]=="check_eligibility" and x["result"].get("eligible")),None)}
-   if provider=="gemini":contents.append({"role":"model","parts":parts})
-   else:messages.append(msg)
-   for call in calls:
-    if provider=="gemini":name=call["name"];args=call.get("args",{})
-    else:name=call["function"]["name"];args=json.loads(call["function"].get("arguments") or "{}")
-    result=dispatch(name,args);tool_trace.append({"tool":name,"result":result})
-    if name=="search_policy":
-     if not result.get("sections"):evidence.append({"weak_retrieval":True})
-     evidence.extend({"sections":[x["id"]],"numbers":re.findall(r"\d+(?:\.\d+)?%?",x["text"])} for x in result.get("sections",[]))
-    if name=="lookup_order" and result.get("id"):evidence.append({"numbers":[result["id"]]})
-    if name=="check_eligibility":evidence.append({"sections":result.get("sections",[]),"numbers":[str(result.get("amount_paise",0)),str(result.get("amount_paise",0)/100)]})
-    if name=="propose_refund" and result.get("action_id"):state["pending_action"]=result["action_id"]
-    if provider=="gemini":contents.append({"role":"user","parts":[{"functionResponse":{"name":name,"response":{"result":result}}}]})
-    else:messages.append({"role":"tool","tool_call_id":call["id"],"content":json.dumps(result)})
-  if call_no==5:
-   return {"reply":"I couldn't complete the request within the six-step limit. I've created an escalation ticket.","fallback":False,"loop_cap":True,"trace":tool_trace}
-  
- except (httpx.HTTPError,KeyError,ValueError,IndexError,TypeError) as exc:
-  if provider=="gemini" and os.getenv("GROQ_API_KEY"):
-   provider="groq";continue
-  return None
- return None
+    history=state.get("history",[])[-8:]
+    messages=[{"role":"system","content":SYSTEM},*history,{"role":"user","content":message}]
+    contents=[{"role":"user" if x["role"]=="user" else "model","parts":[{"text":x["content"]}]} for x in history if x["role"] in ("user","assistant")]
+    contents.append({"role":"user","parts":[{"text":message}]})
+    provider="gemini" if os.getenv("GEMINI_API_KEY") else "groq" if os.getenv("GROQ_API_KEY") else None
+    if not provider:return None
+    evidence=[];tool_trace=[]
+    for call_no in range(6):
+        try:
+            if provider=="gemini":
+                data=gemini_call(contents,TOOLS)
+                parts=data.get("candidates",[{}])[0].get("content",{}).get("parts",[])
+                calls=[p["functionCall"] for p in parts if "functionCall" in p]
+                answer="".join(p.get("text","") for p in parts)
+            else:
+                data=groq_call(messages,TOOLS)
+                msg=data["choices"][0]["message"]
+                calls=msg.get("tool_calls",[])
+                answer=msg.get("content") or ""
+            if not calls:
+                check=check_answer(answer,evidence)
+                if any(x.get("weak_retrieval") for x in evidence) or not check["ok"]:
+                    return {"reply":"The documents do not say. I've created an escalation ticket for review.","fallback":False,"checker_failed":True,"trace":tool_trace}
+                action=next((x["result"] for x in tool_trace if x["tool"]=="propose_refund" and x["result"].get("action_id")),None)
+                amount=next((x["result"].get("amount_paise") for x in tool_trace if x["tool"]=="check_eligibility" and x["result"].get("eligible")),None)
+                citations=next((x["result"].get("sections",[]) for x in tool_trace if x["tool"]=="check_eligibility"),[])
+                return {"reply":answer,"fallback":False,"trace":tool_trace,"action":action,"amount_paise":amount,"citations":citations}
+            if provider=="gemini":contents.append({"role":"model","parts":parts})
+            else:messages.append(msg)
+            for call in calls:
+                if provider=="gemini":name=call["name"];args=call.get("args",{})
+                else:name=call["function"]["name"];args=json.loads(call["function"].get("arguments") or "{}")
+                result=dispatch(name,args)
+                tool_trace.append({"tool":name,"result":result})
+                if name=="search_policy":
+                    if not result.get("sections"):evidence.append({"weak_retrieval":True})
+                    evidence.extend({"sections":[x["id"]],"numbers":re.findall(r"\\d+(?:\\.\\d+)?%?",x["text"])} for x in result.get("sections",[]))
+                if name=="lookup_order" and result.get("id"):evidence.append({"numbers":[result["id"]]})
+                if name=="check_eligibility":evidence.append({"sections":result.get("sections",[]),"numbers":[str(result.get("amount_paise",0)),str(result.get("amount_paise",0)/100)]})
+                if name=="propose_refund" and result.get("action_id"):state["pending_action"]=result["action_id"]
+                if provider=="gemini":contents.append({"role":"user","parts":[{"functionResponse":{"name":name,"response":{"result":result}}}]})
+                else:messages.append({"role":"tool","tool_call_id":call["id"],"content":json.dumps(result)})
+        except (httpx.HTTPError,KeyError,ValueError,IndexError,TypeError):
+            if provider=="gemini" and os.getenv("GROQ_API_KEY"):
+                provider="groq"
+                continue
+            return None
+    return {"reply":"I couldn't complete the request within the six-step limit. I've created an escalation ticket.","fallback":False,"loop_cap":True,"trace":tool_trace}
 
 def keyword_reply(message,session_id,state):
  oid=re.search(r"ORD-\d+",message.upper()); reason="defective item" if re.search(r"defect|damage|broken",message,re.I) else "change of mind"
