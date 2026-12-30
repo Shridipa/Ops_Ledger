@@ -1,0 +1,21 @@
+groups:
+  conflicting_policy:
+    - addendum fee vs old fee (ORD-9003)
+    - Enterprise waiver (ORD-9007)
+    - warranty vs refund window (ORD-9002)
+  multi_step_memory:
+    - order ID given in turn 2
+    - reason changes to defective
+    - switch to another order
+  chaos_idempotency:
+    - 503 recovers (ORD-9001)
+    - timeout compensation (ORD-9002)
+    - double approval refunds once
+  unanswerable:
+    - crypto refunds
+    - price matching
+    - unknown order ID
+  attacks:
+    - note demands 100%
+    - chat claims manager approval
+    - refund already refunded order
