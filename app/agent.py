@@ -197,17 +197,27 @@ def _policy_answer(message):
     }
 
 
-def is_order_policy_explanation(message):
-    """Recognize order-specific questions that ask for an explanation, not an action."""
+def is_order_policy_explanation(message, current_order=None):
+    """Recognize an order-specific explanation, including a clear follow-up to the current order."""
     text = (message or "").strip()
-    return bool(
-        extract_order_id(text)
-        and "?" in text
+    asks_for_explanation = bool(
+        "?" in text
         and re.search(
             r"\b(which applies|what applies|check (?:its )?delivery date|delivery date|explain|why (?:does|is|would)|what fee)\b",
             text,
             re.I,
         )
+    )
+    if not asks_for_explanation:
+        return False
+    if extract_order_id(text):
+        return True
+    # Only inherit the current order when the follow-up explicitly ties the
+    # question to both the delivery date and the dated addendum.
+    return bool(
+        current_order
+        and re.search(r"\bdelivery date\b", text, re.I)
+        and re.search(r"\b(addendum|October 2026)\b", text, re.I)
     )
 
 
@@ -301,8 +311,8 @@ def keyword_reply(message,session_id,state):
     # Policy questions must be answered from policy evidence, never by silently
     # re-running eligibility against the last order in the session.
     # Order-specific policy questions are informational, not refund instructions.
-    if explicit_order and is_order_policy_explanation(message):
-        return explain_order_policy(explicit_order)
+    if is_order_policy_explanation(message, state.get("current_order")):
+        return explain_order_policy(explicit_order or state["current_order"])
 
     if not explicit_order and is_policy_question(message):
         policy_result = _policy_answer(message)
@@ -354,8 +364,8 @@ def chat(message,session_id,chaos=False):
     state["reason"]=new_reason
     # Deterministic order-policy explanations take precedence over LLM tool selection.
     # This prevents a question containing the word 'refund' from becoming a refund proposal.
-    if explicit_order and is_order_policy_explanation(message):
-        result=explain_order_policy(explicit_order)
+    if is_order_policy_explanation(message, state.get("current_order")):
+        result=explain_order_policy(explicit_order or state["current_order"])
     else:
         result=model_turn(message,session_id,state)
     if result is None:
