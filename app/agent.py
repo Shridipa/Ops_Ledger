@@ -94,7 +94,7 @@ def model_turn(message,session_id,state):
     result=dispatch(name,args);tool_trace.append({"tool":name,"result":result})
     if name=="search_policy":
      if not result.get("sections"):evidence.append({"weak_retrieval":True})
-     evidence.extend({"sections":[x["id"]],"numbers":re.findall(r"\\d+(?:\\.\\d+)?%?",x["text"])} for x in result.get("sections",[]))
+     evidence.extend({"sections":[x["id"]],"numbers":re.findall(r"\d+(?:\.\d+)?%?",x["text"])} for x in result.get("sections",[]))
     if name=="lookup_order" and result.get("id"):evidence.append({"numbers":[result["id"]]})
     if name=="check_eligibility":evidence.append({"sections":result.get("sections",[]),"numbers":[str(result.get("amount_paise",0)),str(result.get("amount_paise",0)/100)]})
     if name=="propose_refund" and result.get("action_id"):state["pending_action"]=result["action_id"]
