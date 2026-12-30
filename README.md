@@ -1,6 +1,6 @@
 # OpsLedger
 
-Policy-grounded order support and approval-gated refund demo built with FastAPI, Pydantic, SQLite, BM25 retrieval, a six-call Gemini/Groq tool loop, deterministic refund rules, and a single-file browser UI.
+Policy-grounded order support and approval-gated refund demo built with FastAPI, Pydantic, SQLite, hybrid BM25 + local vector retrieval, a six-call Gemini/Groq tool loop, deterministic refund rules, and a single-file browser UI.
 
 ## Run locally
 
@@ -15,11 +15,21 @@ Open http://127.0.0.1:8000. Run unit tests with `python -m pytest -q` and all 15
 
 ## Configure model providers
 
-Copy `.env.example` to `.env`. Set `GEMINI_API_KEY` for Gemini 3.1 Flash-Lite and optionally `GROQ_API_KEY` for Groq backup. The app tries Gemini first, falls back to Groq on provider errors, and uses a labelled deterministic keyword fallback when both are unavailable. Never commit API keys. Check actual model availability and quota in the provider console before deployment.
+Copy `.env.example` to `.env`. Set `GEMINI_API_KEY` for the configured Gemini generation model and optionally `GROQ_API_KEY` for Groq backup. The app tries Gemini first, falls back to Groq on provider errors, and uses a labelled deterministic fallback when both are unavailable. Never commit API keys. Check actual model availability and quota in the provider console before deployment.
+
+## Policy retrieval and the offline fallback
+
+- Policy sections are indexed with BM25 keyword retrieval and a local FastEmbed vector model (`BAAI/bge-small-en-v1.5`); reciprocal-rank fusion combines both rankings.
+- The embedding model is downloaded and cached on first semantic search. It does not fine-tune on policy files and does not need an API key. Updating a policy Markdown file automatically changes the indexed text on the next app start.
+- If the local model cannot download or load, the system degrades to expanded BM25 keyword search. Set `OPSLEDGER_SEMANTIC_SEARCH=0` to force this no-model mode.
+- The semantic model retrieves evidence only. It never decides refund eligibility, calculates amounts, approves actions, or executes payments.
+- Refund eligibility and amounts remain deterministic Python rules in integer paise. Human approval remains mandatory before the fake gateway executes.
+
+The local embedding model may require an internet connection on its first run so FastEmbed can download its model files. After it is cached, semantic retrieval runs locally. The first semantic search can therefore take longer than later searches.
 
 ## Architecture and safety
 
-- The model interprets requests and words responses. Python rules alone determine eligibility and refund amount in integer paise.
+- The generation model interprets requests and words responses. Python rules alone determine eligibility and refund amount in integer paise.
 - The model tool loop is capped at six calls per user turn. Tools are policy search, order lookup, eligibility check, pending refund proposal, and escalation logging.
 - The model cannot supply an amount, percentage, approval flag, or idempotency key. A proposal is not a payment; only the separate approval endpoint executes it.
 - On approval, SQLite atomically claims PENDING. Eligibility and amount are rechecked. Shipment is cancelled before the fake gateway call.
@@ -37,7 +47,7 @@ Ten Markdown policy files cover refund, shipping, fraud, warranty, regional exce
 
 ## Tests and evaluation
 
-GitHub Actions runs pytest and the 15-case deterministic suite on every push and pull request. Evaluation groups are conflicting policy, multi-step memory, chaos/idempotency, unanswerable requests, and prompt-injection attacks. These are offline deterministic tests; model quality and live provider latency are not claimed by the offline score.
+GitHub Actions runs pytest and the 15-case deterministic suite on every push and pull request. Evaluation groups are conflicting policy, multi-step memory, chaos/idempotency, unanswerable requests, and prompt-injection attacks. These are offline deterministic evaluations; model quality and live provider latency are not claimed by the offline score.
 
 ## Deployment
 
