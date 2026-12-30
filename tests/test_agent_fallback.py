@@ -129,3 +129,40 @@ def test_order_policy_explanation_keeps_15_percent_for_pre_addendum_delivery(mon
     assert "original 15% rate remains applicable" in result["reply"]
     assert "RF §3" in result["citations"]
     assert "AD §2" not in result["citations"]
+
+
+def test_chat_routes_order_policy_explanation_before_model_tools(monkeypatch):
+    from app.agent import chat
+
+    monkeypatch.setattr("app.agent.get_session", lambda session_id: {
+        "history": [], "current_order": None, "reason": None, "pending_action": None
+    })
+    monkeypatch.setattr("app.agent.save_session", lambda session_id, state: None)
+    monkeypatch.setattr(
+        "app.agent.lookup_order",
+        lambda order_id: {
+            "id": order_id,
+            "delivery_date": "2026-12-15",
+            "status": "DELIVERED",
+            "tier": "Standard",
+            "region": "South",
+            "defective": 0,
+        },
+    )
+    monkeypatch.setattr(
+        "app.agent.model_turn",
+        lambda *args: (_ for _ in ()).throw(
+            AssertionError("Informational order-policy questions must bypass model tool selection")
+        ),
+    )
+
+    result = chat(
+        "The original refund policy says 15%, but the October 2026 addendum says 10%. "
+        "Which applies to ORD-9003? Check its delivery date and explain.",
+        "policy-explanation-chat-test",
+    )
+
+    assert "2026-12-15" in result["reply"]
+    assert "10%" in result["reply"]
+    assert result["fallback"] is True
+    assert result["citations"] == ["RF §1", "AD §1", "AD §2"]
