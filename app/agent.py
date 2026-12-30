@@ -184,7 +184,7 @@ def _policy_answer(message):
         "trace": [{
             "type": "retrieval",
             "section": hit["id"],
-            "source": hit["source"],
+            "source": hit.get("source", "policy document"),
             "excerpt": hit["text"][:500],
             "score": hit.get("score"),
             "bm25_score": hit.get("bm25_score"),
