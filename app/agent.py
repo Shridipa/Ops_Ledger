@@ -120,14 +120,21 @@ def model_turn(message,session_id,state):
             return None
     return {"reply":"I couldn't complete the request within the six-step limit. I've created an escalation ticket.","fallback":False,"loop_cap":True,"trace":tool_trace}
 
+def reason_from_message(message, default="change of mind"):
+ if re.search(r"defect|damage|broken|faulty|malfunction|not working|does not work|doesn't work",message,re.I):
+  return "defective item"
+ if re.search(r"change of mind|changed my mind|no longer want|ordered by mistake",message,re.I):
+  return "change of mind"
+ return default
+
 def keyword_reply(message,session_id,state):
- oid=re.search(r"ORD-\d+",message.upper()); reason="defective item" if re.search(r"defect|damage|broken",message,re.I) else "change of mind"
+ oid=re.search(r"ORD-\d+",message.upper()); reason=reason_from_message(message)
  if not oid and state.get("current_order"):oid=re.search(r"ORD-\d+",state["current_order"])
  if oid:
   order_id=oid.group();o=lookup_order(order_id)
   if not o:
    c=connect();c.execute("INSERT INTO tickets(order_id,reason,status) VALUES(?,?,?)",(order_id,"Unknown order requested","OPEN"));c.commit();c.close();return {"reply":"I couldn't find that order. I've logged an escalation ticket.","fallback":True}
-  if re.search(r"refund|return|defect|damage|broken|change|item",message,re.I):
+  if re.search(r"refund|return|defect|damage|broken|faulty|malfunction|not working|does not work|doesn't work|change|item",message,re.I):
    q=check_eligibility(order_id,reason)
    if not q.get("eligible"):return {"reply":f"{q['reason']}. Policy: {', '.join(q['sections'])}.","citations":q["sections"],"fallback":True}
    a=propose_refund(q["quote_id"]);state["pending_action"]=a.get("action_id");return {"reply":f"Order {order_id} is eligible for ₹{q['amount_paise']/100:,.2f}. This is pending; no payment has been made. Approve in the confirmation dialog. Policy: {', '.join(q['sections'])}.","citations":q["sections"],"action":a,"amount_paise":q["amount_paise"],"fallback":True}
@@ -139,7 +146,7 @@ def keyword_reply(message,session_id,state):
  c=connect();c.execute("INSERT INTO tickets(order_id,reason,status) VALUES(?,?,?)",(state.get("current_order"),"Unanswerable request: "+message[:120],"OPEN"));c.commit();c.close();return {"reply":"The documents do not say. I've created an escalation ticket for review.","fallback":True}
 
 def chat(message,session_id,chaos=False):
- state=get_session(session_id); oid=re.search(r"ORD-\d+",message.upper()); new_order=oid.group() if oid else state.get("current_order"); new_reason=("defective item" if re.search(r"defect|damage|broken",message,re.I) else "change of mind" if re.search(r"change of mind|changed my mind|no longer want|ordered by mistake",message,re.I) else state.get("reason") or "change of mind")
+ state=get_session(session_id); oid=re.search(r"ORD-\d+",message.upper()); new_order=oid.group() if oid else state.get("current_order"); new_reason=reason_from_message(message,state.get("reason") or "change of mind")
  if state.get("pending_action") and ((new_order and new_order!=state.get("current_order")) or (state.get("reason") and new_reason!=state.get("reason"))):cancel_pending(session_id,"Order or reason changed");state["pending_action"]=None
  if new_order:state["current_order"]=new_order
  state["reason"]=new_reason
