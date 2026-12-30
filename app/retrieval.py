@@ -10,7 +10,7 @@ def load_sections():
     if current: out.append({"id":current,"text":"\n".join(body),"source":p.name})
     current=line[3:].strip(); body=[]
    elif current: body.append(line)
-  if current: out.append({"id":current,"text":"\\n".join(body),"source":p.name})
+  if current: out.append({"id":current,"text":"\n".join(body),"source":p.name})
  return out
 SECTIONS=load_sections(); TOKENS=[s["text"].lower().split() for s in SECTIONS]; INDEX=BM25Okapi(TOKENS) if TOKENS else None
 def search_policy(query,limit=4):
