@@ -218,7 +218,7 @@ def test_cancel_pending_does_not_audit_already_completed_action(monkeypatch):
     class Cursor:
         rowcount = 0
         def fetchone(self):
-            return {"state": json.dumps({"pending_action": "action-refunded"})}
+            return (json.dumps({"pending_action": "action-refunded"}),)
 
     class Connection:
         def __init__(self):
