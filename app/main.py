@@ -10,7 +10,9 @@ from .executor import Executor
 app=FastAPI(title="OpsLedger",version="1.0.0")
 class ChatRequest(BaseModel):message:str=Field(min_length=1,max_length=2000);session_id:str|None=None;chaos:bool=False
 @app.on_event("startup")
-def startup():init_db()
+def startup():
+ init_db()
+ Executor().reconcile_startup()
 @app.get("/healthz")
 def health():return {"status":"ok"}
 @app.get("/",response_class=HTMLResponse)
@@ -30,4 +32,4 @@ def audit():
  c=connect();rows=[dict(x) for x in c.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT 100")];c.close();return rows
 @app.post("/api/reset")
 def reset():
- c=connect();c.executescript("DELETE FROM refunds;DELETE FROM actions;DELETE FROM quotes;DELETE FROM gateway_ledger;DELETE FROM audit_log;DELETE FROM tickets;UPDATE orders SET status='DELIVERED';UPDATE shipments SET status='SHIPPED';");c.commit();c.close();return {"status":"reset"}
+ c=connect();c.executescript("DELETE FROM gateway_attempts;DELETE FROM refunds;DELETE FROM actions;DELETE FROM quotes;DELETE FROM gateway_ledger;DELETE FROM audit_log;DELETE FROM tickets;UPDATE orders SET status='DELIVERED';UPDATE shipments SET status='SHIPPED';");c.commit();c.close();return {"status":"reset"}
