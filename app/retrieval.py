@@ -23,6 +23,7 @@ SYNONYMS = {
     "fee": {"charge", "deduction", "restocking", "handling"},
     "restocking": {"return", "handling", "processing"},
     "defective": {"defect", "faulty", "broken", "damaged", "malfunction"},
+    "faulty": {"defective", "defect", "warranty", "repair", "replacement"},
     "damaged": {"defective", "broken", "faulty", "damage"},
     "shipping": {"delivery", "dispatch", "shipment", "courier"},
     "delivery": {"shipping", "shipment", "arrival", "received"},
