@@ -53,7 +53,7 @@ export default function Chat({ messages, proposal, busy, error, result, onSend, 
       <button key={name} disabled={busy} onClick={() => { if (needsChaos) onChaos(); onSend(message) }}>{name}</button>)}</div>
     <form className="composer" onSubmit={submit}>
       <input aria-label="Message" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ask about a policy or enter an order ID" disabled={busy} />
-      <button className="primary" disabled={busy || !text.trim()}>{busy ? 'Sending…' : 'Send'}</button>
+      <button className={proposal ? '' : 'primary'} disabled={busy || !text.trim()}>{busy ? 'Sending…' : 'Send'}</button>
     </form>
   </section>
 }
