@@ -202,7 +202,7 @@ def is_order_policy_explanation(message):
         extract_order_id(text)
         and "?" in text
         and re.search(
-            r"\\b(which applies|what applies|check (?:its )?delivery date|delivery date|explain|why (?:does|is|would)|what fee)\\b",
+            r"\b(which applies|what applies|check (?:its )?delivery date|delivery date|explain|why (?:does|is|would)|what fee)\b",
             text,
             re.I,
         )
