@@ -16,6 +16,7 @@ export default function App() {
   const [error, setError] = useState('')
   const [outcome, setOutcome] = useState(null)
   const [highlightOrder, setHighlightOrder] = useState(null)
+  const [trace, setTrace] = useState([])
 
   async function refresh() { setData(await api.getState()) }
   useEffect(() => { refresh().catch((e) => setError(e.message)).finally(() => setLoading(false)) }, [])
@@ -31,10 +32,12 @@ export default function App() {
     }
   }
 
-  function show(res) {
+  function show(res, appendTrace = false) {
     setMessages((m) => [...m, { from: 'agent', text: res.reply, citations: res.citations || [] }])
     setProposal(res.proposal || null)
-    if (res.steps) setData((d) => ({ ...d, steps: res.steps }))
+    const incomingTrace = res.trace || res.steps || []
+    if (appendTrace) setTrace((current) => [...current, ...incomingTrace])
+    else setTrace(incomingTrace)
   }
 
   const send = (text) => run(async () => {
@@ -47,8 +50,8 @@ export default function App() {
     if (!proposal) return
     const order = proposal.order_id
     setOpen(false)
-    const res = await api.approve(proposal.action_id, chaos)
-    show(res); setOutcome(res.result || null); setHighlightOrder(order)
+    const res = await api.approve(proposal.action_id, chaos, session)
+    show(res, true); setOutcome(res.result || null); setHighlightOrder(order)
     if (res.retry_count > 0) setMessages((m) => [...m, { from: 'agent', text: `Recovery complete: ${res.retry_count} simulated gateway failures were retried using the same refund request key.` }])
   }, 'Approval response was not confirmed. Payment status may be unknown; do not retry until you check the ledger')
 
@@ -56,7 +59,7 @@ export default function App() {
     if (!window.confirm('Reset all demo refunds, actions and gateway attempt counters?')) return
     run(async () => {
       await api.reset()
-      setMessages([]); setProposal(null); setOutcome(null); setHighlightOrder(null); setData({ orders: [], refunds: [], steps: [] })
+      setMessages([]); setProposal(null); setOutcome(null); setHighlightOrder(null); setTrace([]); setData({ orders: [], refunds: [], steps: [] })
       setSession(crypto.randomUUID())
     })
   }
@@ -66,7 +69,7 @@ export default function App() {
     <main>
       <Chat messages={messages} proposal={proposal} busy={busy} error={error} result={result}
         onSend={send} onReview={() => setOpen(true)} onChaos={() => setChaos(true)} />
-      <Tables {...data} loading={loading} chaos={chaos} highlightOrder={highlightOrder} onChaos={setChaos} onReset={resetDemo} />
+      <Tables {...data} trace={trace} loading={loading} chaos={chaos} highlightOrder={highlightOrder} onChaos={setChaos} onReset={resetDemo} />
     </main>
     {open && proposal && <ApprovalDialog proposal={proposal} busy={busy} onClose={() => setOpen(false)} onConfirm={confirm} />}
   </>
