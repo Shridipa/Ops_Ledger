@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { rupees } from './api.js'
 
+const POLICY_FILES = { RF: 'refund-policy.md', AD: '02_refund_addendum_2026_10.md', DG: '09_damaged_defective.md', AT: '07_account_tiers.md', WR: '05_warranty.md', RG: '06_regional_exceptions.md', FE: '04_fraud_escalation.md', PY: '10_payments.md', SH: '03_shipping_sla.md', CN: '08_cancellation.md' }
+const policyUrl = (citation) => {
+  const file = POLICY_FILES[String(citation).split(' ')[0]]
+  return file ? `https://github.com/Shridipa/Ops_Ledger/blob/feature/hybrid-policy-retrieval/policies/${file}` : 'https://github.com/Shridipa/Ops_Ledger/tree/feature/hybrid-policy-retrieval/policies'
+}
 export default function ApprovalDialog({ proposal, busy, onClose, onConfirm }) {
   const ref = useRef(null)
   useEffect(() => {
@@ -14,7 +19,7 @@ export default function ApprovalDialog({ proposal, busy, onClose, onConfirm }) {
     <strong className="amount">{rupees(proposal.total_paise)}</strong>
     <p className="muted"><b>Order {proposal.order_id}</b><br />Reason: {proposal.reason}</p>
     <table><tbody>{proposal.lines.map((l) => <tr key={l.label}><td>{l.label}</td><td className="money">{rupees(l.amount_paise)}</td></tr>)}</tbody></table>
-    <p className="citations">Policy: {proposal.citations.map((c) => <span className="cite" key={c}>{c}</span>)}</p>
+    <p className="citations">Policy: {proposal.citations.map((c) => <a className="cite" href={policyUrl(c)} target="_blank" rel="noreferrer" key={c}>{c}</a>)}</p>
     <p id="approval-warning" className="warning">This order cannot be refunded again. Only send this refund if the amount, reason and policy above are correct. If the gateway confirms no refund, the shipment will be reinstated.</p>
     <div className="actions">
       <button onClick={onClose} disabled={busy}>Not now</button>
