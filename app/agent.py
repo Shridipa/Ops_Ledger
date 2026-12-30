@@ -283,8 +283,8 @@ def explain_order_policy(order_id):
         f"Order {order_id} was delivered on {delivered.isoformat()} "
         f"(day {days}, using the policy reference date {AS_OF.isoformat()}). "
         f"{dated_rule} {outcome} "
-        "This is an explanation only: I have not checked out or proposed a refund, "
-        "and no payment action has been taken."
+        "This is an explanation only: it did not create a new refund proposal or "
+        "trigger a payment action."
     )
     return {
         "reply": reply,
