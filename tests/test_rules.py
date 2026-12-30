@@ -87,7 +87,9 @@ def test_warranty_expires_after_12_months():
 
 
 def test_refund_lookup_exposes_90_day_counter_and_region():
+    from app.db import init_db
     from app.agent import dispatch
+    init_db()
     result = dispatch("lookup_order", {"order_id": "ORD-9003"})
     assert result["region"]
     assert "prior_refunds_90d" in result
