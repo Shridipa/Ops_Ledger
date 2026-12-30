@@ -1,5 +1,5 @@
 import os,json,re,uuid,time
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 import httpx
 from .db import connect,audit,AS_OF
 from .rules import evaluate
@@ -30,14 +30,14 @@ def lookup_order(order_id):
 def check_eligibility(order_id,reason):
  o=lookup_order(order_id)
  if not o:return {"error":"Unknown order ID"}
- decision=evaluate(o,reason,AS_OF); qid=str(uuid.uuid4()); c=connect(); c.execute("INSERT INTO quotes VALUES(?,?,?,?,?,?,?)",(qid,order_id,reason,decision.amount_paise,int(decision.eligible),json.dumps(decision.sections),datetime.utcnow().isoformat())); c.commit(); c.close()
+ decision=evaluate(o,reason,AS_OF); qid=str(uuid.uuid4()); c=connect(); c.execute("INSERT INTO quotes VALUES(?,?,?,?,?,?,?)",(qid,order_id,reason,decision.amount_paise,int(decision.eligible),json.dumps(decision.sections),datetime.now(timezone.utc).isoformat())); c.commit(); c.close()
  return {"quote_id":qid,"order_id":order_id,"eligible":decision.eligible,"amount_paise":decision.amount_paise,"sections":decision.sections,"reason":decision.reason}
 def propose_refund(quote_id):
  c=connect(); q=c.execute("SELECT * FROM quotes WHERE id=?",(quote_id,)).fetchone()
  if not q or not q["eligible"]:c.close();return {"error":"No eligible quote"}
  existing=c.execute("SELECT id,status FROM actions WHERE quote_id=? AND status IN ('PENDING','EXECUTING','REFUNDED')",(quote_id,)).fetchone()
  if existing:c.close();return {"action_id":existing["id"],"status":existing["status"]}
- aid=str(uuid.uuid4()); key=str(uuid.uuid4()); c.execute("INSERT INTO actions VALUES(?,?,?,?,?,?)",(aid,quote_id,"PENDING",key,None,datetime.utcnow().isoformat())); audit(c,aid,"ACTION_PROPOSED"); c.commit();c.close();return {"action_id":aid,"status":"PENDING"}
+ aid=str(uuid.uuid4()); key=str(uuid.uuid4()); c.execute("INSERT INTO actions VALUES(?,?,?,?,?,?)",(aid,quote_id,"PENDING",key,None,datetime.now(timezone.utc).isoformat())); audit(c,aid,"ACTION_PROPOSED"); c.commit();c.close();return {"action_id":aid,"status":"PENDING"}
 
 def cancel_pending(session_id,reason):
  c=connect(); row=c.execute("SELECT state FROM sessions WHERE id=?",(session_id,)).fetchone(); state=json.loads(row[0]) if row else {}; aid=state.get("pending_action")
