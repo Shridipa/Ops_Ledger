@@ -24,3 +24,8 @@ dialog{width:min(430px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflo
 @media(max-width:900px){main{grid-template-columns:1fr;min-height:100vh}.chat,aside{padding:24px 20px}aside{border-left:0;border-top:1px solid var(--line)}.log{max-height:48vh;min-height:180px}}
 @media(max-width:480px){.chat,aside{padding:20px 16px;gap:16px}.log{font-size:15px}.slip-heading{padding:14px 14px 6px}.slip table,.total{margin-left:14px;margin-right:14px;width:calc(100% - 28px)}.approve{padding:12px 14px}.approve button{width:100%}.progress{gap:8px}.progress li{font-size:11px}.presets button{flex:1 1 auto}.composer{gap:4px}.composer button{padding:0 12px}dialog{padding:20px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+.trace-panel{margin-top:0}
+.trace-item{border-top:1px solid var(--line);padding:8px 0}
+.trace-item summary{font-size:12px;font-weight:600;cursor:pointer;overflow-wrap:anywhere}
+.trace-item pre{max-height:260px;overflow:auto;margin:8px 0 4px;padding:10px;background:#fff;border:1px solid var(--line);border-radius:8px;color:var(--ink);font:11px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
