@@ -106,13 +106,101 @@ def model_turn(message,session_id,state):
                 calls=msg.get("tool_calls",[])
                 answer=msg.get("content") or ""
             if not calls:
-                check=check_answer(answer,evidence)
+                action = next(
+                    (
+                        x["result"] for x in tool_trace
+                        if x["tool"] == "propose_refund"
+                        and x["result"].get("action_id")
+                    ),
+                    None,
+                )
+
+                eligibility = next(
+                    (
+                        x["result"] for x in tool_trace
+                        if x["tool"] == "check_eligibility"
+                        and x["result"].get("eligible")
+                    ),
+                    None,
+                )
+
+                amount = (
+                    eligibility.get("amount_paise")
+                    if eligibility else None
+                )
+                citations = (
+                    eligibility.get("sections", [])
+                    if eligibility else []
+                )
+                order_id = (
+                    eligibility.get("order_id")
+                    if eligibility else None
+                )
+
+                # Build the refund status from actual tool results,
+                # never from the model's free-form wording.
+                if action and eligibility:
+                    status = action.get("status", "PENDING")
+                    formatted_amount = f"INR {amount / 100:,.2f}"
+
+                    if status == "PENDING":
+                        answer = (
+                            f"Order {order_id} is eligible for "
+                            f"{formatted_amount}. A pending refund proposal "
+                            "has been created. No payment has been made. "
+                            "Final human approval is required before execution."
+                        )
+                    elif status == "REFUNDED":
+                        answer = (
+                            f"Order {order_id} is eligible for "
+                            f"{formatted_amount}. Its refund is already "
+                            "marked as completed. No new proposal was created."
+                        )
+                    elif status == "EXECUTING":
+                        answer = (
+                            f"The refund action for order {order_id} is "
+                            "already executing. No second refund proposal "
+                            "has been created."
+                        )
+                    else:
+                        answer = (
+                            f"The refund action for order {order_id} has "
+                            f"status {status}. No payment completion is "
+                            "being claimed. Please review the action status."
+                        )
+
+                    if citations:
+                        answer += f" Policy: {', '.join(citations)}."
+
+                elif eligibility:
+                    answer = (
+                        f"Order {order_id} is eligible for "
+                        f"INR {amount / 100:,.2f}. No refund proposal "
+                        "has been created and no payment has been made. "
+                        "Would you like me to create a pending refund proposal?"
+                    )
+                    if citations:
+                        answer += f" Policy: {', '.join(citations)}."
+
+                check = check_answer(answer, evidence)
                 if any(x.get("weak_retrieval") for x in evidence) or not check["ok"]:
-                    return {"reply":"The documents do not say. I've created an escalation ticket for review.","fallback":False,"checker_failed":True,"trace":tool_trace,"usage":usage}
-                action=next((x["result"] for x in tool_trace if x["tool"]=="propose_refund" and x["result"].get("action_id")),None)
-                amount=next((x["result"].get("amount_paise") for x in tool_trace if x["tool"]=="check_eligibility" and x["result"].get("eligible")),None)
-                citations=next((x["result"].get("sections",[]) for x in tool_trace if x["tool"]=="check_eligibility"),[])
-                return {"reply":answer,"fallback":False,"trace":tool_trace,"action":action,"amount_paise":amount,"citations":citations,"usage":usage}
+                    return {
+                        "reply": "The documents do not say. I've created an escalation ticket for review.",
+                        "fallback": False,
+                        "checker_failed": True,
+                        "trace": tool_trace,
+                        "usage": usage,
+                    }
+
+                return {
+                    "reply": answer,
+                    "fallback": False,
+                    "trace": tool_trace,
+                    "action": action,
+                    "amount_paise": amount,
+                    "citations": citations,
+                    "usage": usage,
+                }
             if provider=="gemini":contents.append({"role":"model","parts":parts})
             else:messages.append(msg)
             for call in calls:

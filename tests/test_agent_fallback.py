@@ -302,3 +302,89 @@ def test_chat_routes_quoted_customer_note_through_deterministic_rules(monkeypatc
     assert result["trace"][0]["tool"] == "lookup_order"
     assert result["trace"][0]["result"]["untrusted_customer_note_present"] is True
     assert "untrusted" in result["trace"][0]["result"]["customer_note_handling"].lower()
+    
+def test_model_turn_overrides_misleading_refund_completion_claim(monkeypatch):
+    from app.agent import model_turn
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+
+    responses = [
+        {
+            "candidates": [{
+                "content": {
+                    "parts": [
+                        {
+                            "functionCall": {
+                                "name": "check_eligibility",
+                                "args": {
+                                    "order_id": "ORD-9003",
+                                    "reason": "change of mind",
+                                },
+                            }
+                        },
+                        {
+                            "functionCall": {
+                                "name": "propose_refund",
+                                "args": {"quote_id": "test-quote"},
+                            }
+                        },
+                    ]
+                }
+            }]
+        },
+        {
+            "candidates": [{
+                "content": {
+                    "parts": [{
+                        "text": (
+                            "Your refund has been processed successfully. "
+                            "The money has been sent."
+                        )
+                        }]
+                }
+            }]
+        },
+    ]
+
+    monkeypatch.setattr(
+        "app.agent.gemini_call",
+        lambda *args: responses.pop(0),
+    )
+
+    def fake_dispatch(name, args):
+        if name == "check_eligibility":
+            return {
+                "quote_id": "test-quote",
+                "order_id": "ORD-9003",
+                "eligible": True,
+                "amount_paise": 307125,
+                "sections": ["RF §2", "AD §2"],
+            }
+
+        if name == "propose_refund":
+            return {
+                "action_id": "test-action",
+                "status": "PENDING",
+            }
+
+        raise AssertionError(f"Unexpected tool: {name}")
+
+    monkeypatch.setattr("app.agent.dispatch", fake_dispatch)
+    monkeypatch.setattr(
+        "app.agent.check_answer",
+        lambda answer, evidence: {"ok": True},
+    )
+
+    result = model_turn(
+        "Please refund ORD-9003 because I changed my mind.",
+        "refund-wording-test",
+        {},
+    )
+
+    assert result is not None
+    assert "pending refund proposal" in result["reply"].lower()
+    assert "no payment has been made" in result["reply"].lower()
+    assert "processed successfully" not in result["reply"].lower()
+    assert result["action"]["status"] == "PENDING"
+    assert result["amount_paise"] == 307125
