@@ -127,33 +127,113 @@ def reason_from_message(message, default="change of mind"):
   return "change of mind"
  return default
 
+ORDER_ID_RE = re.compile(r"\\bORD(?:[\\s-]*)(\\d{4,})\\b", re.I)
+POLICY_QUESTION_RE = re.compile(
+    r"\\b(warranty|faulty|defective|damaged|broken|repair|replacement|"
+    r"after the|outside the|return window|refund window|policy|eligible|"
+    r"can i|can they|could i|what happens|how long|does the policy)\\b",
+    re.I,
+)
+ORDER_FOLLOWUP_RE = re.compile(
+    r"\\b(that order|same order|this order|its refund|that refund|"
+    r"for that one|for this one|the order i mentioned)\\b",
+    re.I,
+)
+
+
+def extract_order_id(message):
+    match = ORDER_ID_RE.search(message or "")
+    return f"ORD-{match.group(1)}" if match else None
+
+
+def is_policy_question(message):
+    text = (message or "").strip()
+    return bool(
+        POLICY_QUESTION_RE.search(text)
+        and ("?" in text or re.match(r"^(can|could|what|how|when|does|is|are)\\b", text, re.I))
+    )
+
+
+def _policy_answer(message):
+    hits = search_policy(message)
+    if not hits:
+        return None
+    parts = []
+    for hit in hits[:3]:
+        excerpt = re.sub(r"\\s+", " ", hit["text"]).strip()
+        if len(excerpt) > 360:
+            excerpt = excerpt[:357].rsplit(" ", 1)[0] + "..."
+        if excerpt:
+            parts.append(f"{hit['id']}: {excerpt}")
+    return {
+        "reply": "Here is what the policy documents say:\\n"
+                 + "\\n".join(parts)
+                 + "\\nThis is general policy information, not an eligibility decision for a specific order.",
+        "citations": [hit["id"] for hit in hits[:3]],
+        "fallback": True,
+    }
+
+
 def keyword_reply(message,session_id,state):
- oid=re.search(r"ORD-\d+",message.upper()); reason=reason_from_message(message)
- if not oid and state.get("current_order"):oid=re.search(r"ORD-\d+",state["current_order"])
- if oid:
-  order_id=oid.group();o=lookup_order(order_id)
-  if not o:
-   c=connect();c.execute("INSERT INTO tickets(order_id,reason,status) VALUES(?,?,?)",(order_id,"Unknown order requested","OPEN"));c.commit();c.close();return {"reply":"I couldn't find that order. I've logged an escalation ticket.","fallback":True}
-  if re.search(r"refund|return|defect|damage|broken|faulty|malfunction|not working|does not work|doesn't work|change|item",message,re.I):
-   q=check_eligibility(order_id,reason)
-   if not q.get("eligible"):return {"reply":f"{q['reason']}. Policy: {', '.join(q['sections'])}.","citations":q["sections"],"fallback":True}
-   a=propose_refund(q["quote_id"]);state["pending_action"]=a.get("action_id");return {"reply":f"Order {order_id} is eligible for ₹{q['amount_paise']/100:,.2f}. This is pending; no payment has been made. Approve in the confirmation dialog. Policy: {', '.join(q['sections'])}.","citations":q["sections"],"action":a,"amount_paise":q["amount_paise"],"fallback":True}
-  return {"reply":f"Order {order_id} is {o['status']} ({o['tier']}). Tell me the return reason to check eligibility.","fallback":True}
- if re.search(r"crypto|cryptocurrency|price match|competitor price",message,re.I):
-  c=connect();c.execute("INSERT INTO tickets(order_id,reason,status) VALUES(?,?,?)",(state.get("current_order"),"Unanswerable request: "+message[:120],"OPEN"));c.commit();c.close();return {"reply":"The documents do not say. I have created an escalation ticket for review.","fallback":True}
- hits=search_policy(message)
- if hits:return {"reply":"Relevant policy sections: "+", ".join(x["id"] for x in hits)+". Please provide an order ID so I can check eligibility.","citations":[x["id"] for x in hits],"fallback":True}
- c=connect();c.execute("INSERT INTO tickets(order_id,reason,status) VALUES(?,?,?)",(state.get("current_order"),"Unanswerable request: "+message[:120],"OPEN"));c.commit();c.close();return {"reply":"The documents do not say. I've created an escalation ticket for review.","fallback":True}
+    explicit_order = extract_order_id(message)
+    reason = reason_from_message(message, state.get("reason") or "change of mind")
+
+    # Policy questions must be answered from policy evidence, never by silently
+    # re-running eligibility against the last order in the session.
+    if not explicit_order and is_policy_question(message):
+        policy_result = _policy_answer(message)
+        if policy_result:
+            return policy_result
+
+    order_id = explicit_order
+    if not order_id and ORDER_FOLLOWUP_RE.search(message):
+        order_id = state.get("current_order")
+
+    if order_id:
+        o = lookup_order(order_id)
+        if not o:
+            c=connect();c.execute("INSERT INTO tickets(order_id,reason,status) VALUES(?,?,?)",(order_id,"Unknown order requested","OPEN"));c.commit();c.close()
+            return {"reply":f"I couldn't find {order_id}. I've logged an escalation ticket.","fallback":True}
+        if re.search(r"refund|return|defect|damage|broken|faulty|malfunction|not working|does not work|doesn't work|change|item",message,re.I):
+            q=check_eligibility(order_id,reason)
+            if not q.get("eligible"):
+                return {"reply":f"{q['reason']}. Policy: {', '.join(q['sections'])}.","citations":q["sections"],"fallback":True}
+            action=propose_refund(q["quote_id"]);state["pending_action"]=action.get("action_id")
+            return {"reply":f"Order {order_id} is eligible for ₹{q['amount_paise']/100:,.2f}. This is pending; no payment has been made. Approve in the confirmation dialog. Policy: {', '.join(q['sections'])}.","citations":q["sections"],"action":action,"amount_paise":q["amount_paise"],"fallback":True}
+        return {"reply":f"Order {order_id} is {o['status']} ({o['tier']}). Tell me the return reason to check eligibility.","fallback":True}
+
+    if re.search(r"crypto|cryptocurrency|price match|competitor price",message,re.I):
+        c=connect();c.execute("INSERT INTO tickets(order_id,reason,status) VALUES(?,?,?)",(None,"Unanswerable request: "+message[:120],"OPEN"));c.commit();c.close()
+        return {"reply":"The documents do not say. I have created an escalation ticket for review.","fallback":True}
+
+    policy_result = _policy_answer(message)
+    if policy_result:
+        return policy_result
+
+    c=connect();c.execute("INSERT INTO tickets(order_id,reason,status) VALUES(?,?,?)",(None,"Unanswerable request: "+message[:120],"OPEN"));c.commit();c.close()
+    return {"reply":"I couldn't find enough policy evidence to answer that. I've created an escalation ticket for review.","fallback":True}
+
 
 def chat(message,session_id,chaos=False):
- state=get_session(session_id); oid=re.search(r"ORD-\d+",message.upper()); new_order=oid.group() if oid else state.get("current_order"); new_reason=reason_from_message(message,state.get("reason") or "change of mind")
- if state.get("pending_action") and ((new_order and new_order!=state.get("current_order")) or (state.get("reason") and new_reason!=state.get("reason"))):cancel_pending(session_id,"Order or reason changed");state["pending_action"]=None
- if new_order:state["current_order"]=new_order
- state["reason"]=new_reason
- result=model_turn(message,session_id,state)
- if result is None:result=keyword_reply(message,session_id,state)
- result.setdefault("fallback",False)
- state.setdefault("history",[]).extend([{"role":"user","content":message},{"role":"assistant","content":result.get("reply","")}]);state["history"]=state["history"][-8:];save_session(session_id,state)
- if result.get("checker_failed") or result.get("loop_cap"):
-  c=connect();c.execute("INSERT INTO tickets(order_id,reason,status) VALUES(?,?,?)",(state.get("current_order"),"Answer checker/agent loop escalation","OPEN"));c.commit();c.close()
- return result
+    state=get_session(session_id)
+    explicit_order=extract_order_id(message)
+    new_reason=reason_from_message(message,state.get("reason") or "change of mind")
+    if state.get("pending_action") and (
+        (explicit_order and explicit_order != state.get("current_order"))
+        or (new_reason != state.get("reason") and re.search(r"defect|damage|broken|faulty|change of mind|changed my mind|no longer want",message,re.I))
+    ):
+        cancel_pending(session_id,"Order or reason changed")
+        state["pending_action"]=None
+    if explicit_order:
+        state["current_order"]=explicit_order
+    state["reason"]=new_reason
+    result=model_turn(message,session_id,state)
+    if result is None:
+        result=keyword_reply(message,session_id,state)
+    result.setdefault("fallback",False)
+    state.setdefault("history",[]).extend([{"role":"user","content":message},{"role":"assistant","content":result.get("reply","")}])
+    state["history"]=state["history"][-8:]
+    save_session(session_id,state)
+    if result.get("checker_failed") or result.get("loop_cap"):
+        c=connect();c.execute("INSERT INTO tickets(order_id,reason,status) VALUES(?,?,?)",(explicit_order,"Answer checker/agent loop escalation","OPEN"));c.commit();c.close()
+    return result
