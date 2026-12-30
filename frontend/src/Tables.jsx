@@ -11,7 +11,16 @@ function Table({ title, head, rows, empty, highlightOrder }) {
   </table></div></section>
 }
 
-export default function Tables({ orders = [], refunds = [], steps = [], loading, chaos, highlightOrder, onChaos, onReset }) {
+function TraceDetails({ item, index }) {
+  const heading = item.tool || item.event || item.type || 'Trace event'
+  const payload = item.result ?? item.details ?? item
+  return <details className="trace-item" key={index}>
+    <summary>{heading}</summary>
+    <pre>{JSON.stringify(payload, null, 2)}</pre>
+  </details>
+}
+
+export default function Tables({ orders = [], refunds = [], steps = [], trace = [], loading, chaos, highlightOrder, onChaos, onReset }) {
   return <aside>
     <div className="side-controls">
       <label><input type="checkbox" checked={chaos} onChange={(e) => onChaos(e.target.checked)} /> Chaos Mode (simulate failures)</label>
@@ -24,7 +33,16 @@ export default function Tables({ orders = [], refunds = [], steps = [], loading,
       highlightOrder={highlightOrder} rows={refunds.map((r) => [r.order_id, rupees(r.amount_paise), <Status value={r.state} />])}
       empty={loading ? 'Loading refund history…' : 'No refunds yet.'} />
     <details className="activity"><summary>Activity log</summary>
-      {steps.length ? steps.map((s, i) => <p key={i}>{s.event || s.type || 'Activity'}{s.created_at ? ` · ${s.created_at}` : ''}</p>) : <p className="muted">No actions recorded yet.</p>}
+      {steps.length ? steps.map((s, i) => <details className="trace-item" key={i}>
+        <summary>{s.event || s.type || 'Activity'}{s.created_at ? ` · ${s.created_at}` : ''}</summary>
+        {s.details && <pre>{JSON.stringify(s.details, null, 2)}</pre>}
+        {s.action_id && <p className="muted">Action: {s.action_id}</p>}
+      </details>) : <p className="muted">No actions recorded yet.</p>}
+    </details>
+    <details className="activity trace-panel">
+      <summary>Execution trace ({trace.length})</summary>
+      {trace.length ? trace.map((item, i) => <TraceDetails item={item} index={i} key={i} />)
+        : <p className="muted">Send a scenario to capture policy retrieval, tool calls, eligibility calculations and approval events.</p>}
     </details>
   </aside>
 }
