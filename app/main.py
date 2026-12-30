@@ -16,7 +16,9 @@ def startup():
 @app.get("/healthz")
 def health():return {"status":"ok"}
 @app.get("/",response_class=HTMLResponse)
-def index():\n    html=(Path(__file__).resolve().parent.parent/"static/index.html").read_text(encoding="utf-8")\n    return HTMLResponse(content=html,headers={"Content-Type":"text/html; charset=utf-8"})
+def index():
+    html=(Path(__file__).resolve().parent.parent/"static/index.html").read_text(encoding="utf-8")
+    return HTMLResponse(content=html,headers={"Content-Type":"text/html; charset=utf-8"})
 @app.post("/chat")
 def chat_route(req:ChatRequest):return chat(req.message,req.session_id or str(uuid.uuid4()),req.chaos)
 @app.post("/actions/{action_id}/approve")
