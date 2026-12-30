@@ -300,7 +300,11 @@ def keyword_reply(message,session_id,state):
 
     # Policy questions must be answered from policy evidence, never by silently
     # re-running eligibility against the last order in the session.
-    # Order-specific policy questions are informational, not refund instructions.\n    if explicit_order and is_order_policy_explanation(message):\n        return explain_order_policy(explicit_order)\n\n    if not explicit_order and is_policy_question(message):
+    # Order-specific policy questions are informational, not refund instructions.
+    if explicit_order and is_order_policy_explanation(message):
+        return explain_order_policy(explicit_order)
+
+    if not explicit_order and is_policy_question(message):
         policy_result = _policy_answer(message)
         if policy_result:
             return policy_result
