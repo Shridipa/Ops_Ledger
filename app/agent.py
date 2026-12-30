@@ -54,7 +54,7 @@ def dispatch(name,args):
  if name=="lookup_order":
   o=lookup_order(args["order_id"])
   if not o:return {"error":"Unknown order ID"}
-  return {k:o[k] for k in ("id","product","price_paise","delivery_date","defective","status","tier","region","prior_refunds")}
+  return {k:o[k] for k in ("id","product","price_paise","delivery_date","defective","status","tier","region","prior_refunds_90d")}
  if name=="check_eligibility":return check_eligibility(args["order_id"],args["reason"])
  if name=="propose_refund":return propose_refund(args["quote_id"])
  if name=="create_escalation_ticket":
