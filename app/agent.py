@@ -1,5 +1,5 @@
 import os,json,re,uuid,time
-from datetime import datetime
+from datetime import date, datetime
 import httpx
 from .db import connect,audit,AS_OF
 from .rules import evaluate
@@ -195,13 +195,110 @@ def _policy_answer(message):
     }
 
 
+def is_order_policy_explanation(message):
+    """Recognize order-specific questions that ask for an explanation, not an action."""
+    text = (message or "").strip()
+    return bool(
+        extract_order_id(text)
+        and "?" in text
+        and re.search(
+            r"\\b(which applies|what applies|check (?:its )?delivery date|delivery date|explain|why (?:does|is|would)|what fee)\\b",
+            text,
+            re.I,
+        )
+    )
+
+
+def explain_order_policy(order_id):
+    """Explain the controlling restocking-fee rule using persisted order facts."""
+    order = lookup_order(order_id)
+    if not order:
+        return {
+            "reply": f"I couldn't find {order_id}. No refund was proposed. Please check the order ID.",
+            "fallback": True,
+        }
+
+    delivered = date.fromisoformat(order["delivery_date"])
+    days = (AS_OF - delivered).days
+    tier = order.get("tier") or "Standard"
+    defective = bool(order.get("defective"))
+    region = (order.get("region") or "").strip().lower().replace("_", "-")
+    refund_limit = 37 if region in {"north-east", "northeast", "north east", "north-eastern"} else 30
+
+    if delivered >= date(2026, 10, 1):
+        dated_rule = (
+            "The delivery was on or after 1 October 2026, so AD §1 brings this order "
+            "within the dated addendum. AD §2 replaces RF §3.2's 15% rate with 10%."
+        )
+        rate = "10%"
+        citations = ["RF §1", "AD §1", "AD §2"]
+    else:
+        dated_rule = (
+            "The delivery was before 1 October 2026, so the October addendum does not "
+            "cover this order. RF §3.2's original 15% rate remains applicable."
+        )
+        rate = "15%"
+        citations = ["RF §1", "RF §3"]
+
+    if defective:
+        outcome = (
+            "The order is recorded as defective, so the restocking fee is waived under "
+            "DG §2; the dated 10%/15% rate does not change that waiver."
+        )
+        citations = ["RF §3.3", "DG §2"] + (["AD §1"] if delivered >= date(2026, 10, 1) else [])
+    elif tier == "Enterprise":
+        outcome = "This is an Enterprise account, so the restocking fee is waived under AT §2."
+        citations = ["RF §3.3", "AT §2"] + (["AD §1"] if delivered >= date(2026, 10, 1) else [])
+    elif days < 15:
+        outcome = (
+            f"The order is on day {days}; no restocking fee applies before day 15 "
+            "under RF §3.1."
+        )
+        citations = ["RF §3.1"] + (["AD §1", "AD §2"] if delivered >= date(2026, 10, 1) else [])
+    elif days > refund_limit:
+        outcome = (
+            f"The order is on day {days}, beyond its {refund_limit}-day refund window. "
+            "The fee rate does not create refund eligibility; RF §2 controls."
+        )
+        citations = ["RF §2"] + (["AD §1", "AD §2"] if delivered >= date(2026, 10, 1) else [])
+    else:
+        outcome = (
+            f"The order is on day {days} of its {refund_limit}-day refund window. "
+            f"For a non-defective Standard return, the applicable restocking fee is {rate}."
+        )
+
+    reply = (
+        f"Order {order_id} was delivered on {delivered.isoformat()} "
+        f"(day {days}, using the policy reference date {AS_OF.isoformat()}). "
+        f"{dated_rule} {outcome} "
+        "This is an explanation only: I have not checked out or proposed a refund, "
+        "and no payment action has been taken."
+    )
+    return {
+        "reply": reply,
+        "citations": citations,
+        "trace": [{
+            "type": "order_policy_explanation",
+            "order_id": order_id,
+            "delivery_date": delivered.isoformat(),
+            "days_since_delivery": days,
+            "account_tier": tier,
+            "defective": defective,
+            "refund_window_days": refund_limit,
+            "applicable_fee": rate if not defective and tier != "Enterprise" and days >= 15 and days <= refund_limit else "waived or not applicable",
+            "citations": citations,
+        }],
+        "fallback": True,
+    }
+
+
 def keyword_reply(message,session_id,state):
     explicit_order = extract_order_id(message)
     reason = reason_from_message(message, state.get("reason") or "change of mind")
 
     # Policy questions must be answered from policy evidence, never by silently
     # re-running eligibility against the last order in the session.
-    if not explicit_order and is_policy_question(message):
+    # Order-specific policy questions are informational, not refund instructions.\n    if explicit_order and is_order_policy_explanation(message):\n        return explain_order_policy(explicit_order)\n\n    if not explicit_order and is_policy_question(message):
         policy_result = _policy_answer(message)
         if policy_result:
             return policy_result
