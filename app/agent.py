@@ -262,7 +262,7 @@ def explain_order_policy(order_id):
             f"The order is on day {days}, beyond its {refund_limit}-day refund window. "
             "The fee rate does not create refund eligibility; RF §2 controls."
         )
-        citations = ["RF §2"] + (["AD §1", "AD §2"] if delivered >= date(2026, 10, 1) else [])
+        citations = ["RF §2", "RF §3"] + (["AD §1", "AD §2"] if delivered >= date(2026, 10, 1) else [])
     else:
         outcome = (
             f"The order is on day {days} of its {refund_limit}-day refund window. "
