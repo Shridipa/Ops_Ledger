@@ -20,11 +20,11 @@ export default function App() {
   async function refresh() { setData(await api.getState()) }
   useEffect(() => { refresh().catch((e) => setError(e.message)).finally(() => setLoading(false)) }, [])
 
-  async function run(task) {
+  async function run(task, failureMessage = 'Request failed') {
     if (busy) return
     setBusy(true); setError('')
     try { await task() }
-    catch (e) { setError(`${e.message}. Check refund history and activity before retrying.`) }
+    catch (e) { setError(`${failureMessage}: ${e.message}. Check refund history and activity before retrying.`) }
     finally {
       try { await refresh() } catch (e) { setError(`Could not refresh ledger: ${e.message}`) }
       setBusy(false)
@@ -41,7 +41,7 @@ export default function App() {
     setMessages((m) => [...m, { from: 'user', text }])
     setProposal(null); setOutcome(null)
     show(await api.sendChat(session, text, chaos))
-  })
+  }, 'The message could not be checked. No payment was initiated')
 
   const confirm = () => run(async () => {
     if (!proposal) return
@@ -50,7 +50,7 @@ export default function App() {
     const res = await api.approve(proposal.action_id, chaos)
     show(res); setOutcome(res.result || null); setHighlightOrder(order)
     if (res.retry_count > 0) setMessages((m) => [...m, { from: 'agent', text: `Recovery complete: ${res.retry_count} simulated gateway failures were retried using the same refund request key.` }])
-  })
+  }, 'Approval response was not confirmed. Payment status may be unknown; do not retry until you check the ledger')
 
   const resetDemo = () => {
     if (!window.confirm('Reset all demo refunds, actions and gateway attempt counters?')) return
