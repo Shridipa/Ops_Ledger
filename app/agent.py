@@ -1,4 +1,4 @@
-import os,json,re,uuid
+import os,json,re,uuid,time
 from datetime import datetime
 import httpx
 from .db import connect,audit,AS_OF
@@ -170,6 +170,15 @@ def _policy_answer(message):
                  + "\n".join(parts)
                  + "\nThis is general policy information, not an eligibility decision for a specific order.",
         "citations": [hit["id"] for hit in hits[:3]],
+        "trace": [{
+            "type": "retrieval",
+            "section": hit["id"],
+            "source": hit["source"],
+            "score": hit.get("score"),
+            "bm25_score": hit.get("bm25_score"),
+            "semantic_score": hit.get("semantic_score"),
+            "query_overlap": hit.get("query_overlap"),
+        } for hit in hits[:3]],
         "fallback": True,
     }
 
@@ -197,9 +206,9 @@ def keyword_reply(message,session_id,state):
         if re.search(r"refund|return|defect|damage|broken|faulty|malfunction|not working|does not work|doesn't work|change|item",message,re.I):
             q=check_eligibility(order_id,reason)
             if not q.get("eligible"):
-                return {"reply":f"{q['reason']}. Policy: {', '.join(q['sections'])}.","citations":q["sections"],"fallback":True}
+                return {"reply":f"{q['reason']}. Policy: {', '.join(q['sections'])}.","citations":q["sections"],"trace":[{"type":"tool","tool":"check_eligibility","result":q}],"fallback":True}
             action=propose_refund(q["quote_id"]);state["pending_action"]=action.get("action_id")
-            return {"reply":f"Order {order_id} is eligible for ₹{q['amount_paise']/100:,.2f}. This is pending; no payment has been made. Approve in the confirmation dialog. Policy: {', '.join(q['sections'])}.","citations":q["sections"],"action":action,"amount_paise":q["amount_paise"],"fallback":True}
+            return {"reply":f"Order {order_id} is eligible for ₹{q['amount_paise']/100:,.2f}. This is pending; no payment has been made. Approve in the confirmation dialog. Policy: {', '.join(q['sections'])}.","citations":q["sections"],"action":action,"amount_paise":q["amount_paise"],"trace":[{"type":"tool","tool":"check_eligibility","result":q},{"type":"tool","tool":"propose_refund","result":action}],"fallback":True}
         return {"reply":f"Order {order_id} is {o['status']} ({o['tier']}). Tell me the return reason to check eligibility.","fallback":True}
 
     if re.search(r"crypto|cryptocurrency|price match|competitor price",message,re.I):
@@ -215,6 +224,7 @@ def keyword_reply(message,session_id,state):
 
 
 def chat(message,session_id,chaos=False):
+    started=time.perf_counter()
     state=get_session(session_id)
     explicit_order=extract_order_id(message)
     new_reason=reason_from_message(message,state.get("reason") or "change of mind")
@@ -231,6 +241,9 @@ def chat(message,session_id,chaos=False):
     if result is None:
         result=keyword_reply(message,session_id,state)
     result.setdefault("fallback",False)
+    result["execution_ms"]=round((time.perf_counter()-started)*1000,2)
+    result.setdefault("trace",[])
+    result.setdefault("trace",[]).append({"type":"timing","execution_ms":result["execution_ms"]})
     state.setdefault("history",[]).extend([{"role":"user","content":message},{"role":"assistant","content":result.get("reply","")}])
     state["history"]=state["history"][-8:]
     save_session(session_id,state)
