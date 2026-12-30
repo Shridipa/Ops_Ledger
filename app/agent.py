@@ -88,7 +88,7 @@ def model_turn(message,session_id,state):
     if provider=="gemini":name=call["name"];args=call.get("args",{})
     else:name=call["function"]["name"];args=json.loads(call["function"].get("arguments") or "{}")
     result=dispatch(name,args);tool_trace.append({"tool":name,"result":result})
-    if name=="search_policy":evidence.extend({"sections":[x["id"]]} for x in result.get("sections",[]))
+    if name=="search_policy":evidence.extend({"sections":[x["id"]],"numbers":re.findall(r"\\d+(?:\\.\\d+)?%?",x["text"])} for x in result.get("sections",[]))
     if name=="check_eligibility":evidence.append({"sections":result.get("sections",[]),"numbers":[str(result.get("amount_paise",0)),str(result.get("amount_paise",0)/100)]})
     if name=="propose_refund" and result.get("action_id"):state["pending_action"]=result["action_id"]
     if provider=="gemini":contents.append({"role":"function","parts":[{"functionResponse":{"name":name,"response":{"result":result}}}]})
