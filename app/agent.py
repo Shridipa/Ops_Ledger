@@ -21,7 +21,7 @@ SYSTEM=("You are OpsLedger support. Understand the user, use tools for facts, an
 "You have at most six model calls per user turn. If a request changes order or reason, the old pending proposal must be cancelled.")
 
 def lookup_order(order_id):
- c=connect(); r=c.execute("SELECT o.*,a.tier,a.region,(SELECT COUNT(*) FROM refunds x JOIN orders z ON z.id=x.order_id WHERE z.account_id=o.account_id) prior_refunds FROM orders o JOIN accounts a ON a.id=o.account_id WHERE o.id=?",(order_id,)).fetchone(); c.close()
+ c=connect(); r=c.execute("SELECT o.*,a.tier,a.region,(SELECT COUNT(*) FROM refunds x JOIN orders z ON z.id=x.order_id WHERE z.account_id=o.account_id AND date(x.created_at) >= date(?, '-90 days') AND date(x.created_at) <= date(?)) prior_refunds_90d FROM orders o JOIN accounts a ON a.id=o.account_id WHERE o.id=?",(AS_OF.isoformat(),AS_OF.isoformat(),order_id)).fetchone(); c.close()
  if not r:return None
  d=dict(r); d["untrusted_customer_text"]=d.pop("customer_notes"); return d
 
