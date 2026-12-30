@@ -1,0 +1,72 @@
+import { useEffect, useState } from 'react'
+import * as api from './api.js'
+import Chat from './Chat.jsx'
+import Tables from './Tables.jsx'
+import ApprovalDialog from './ApprovalDialog.jsx'
+
+export default function App() {
+  const [session, setSession] = useState(() => crypto.randomUUID())
+  const [messages, setMessages] = useState([])
+  const [proposal, setProposal] = useState(null)
+  const [data, setData] = useState({ orders: [], refunds: [], steps: [] })
+  const [chaos, setChaos] = useState(false)
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [sent, setSent] = useState(null)
+
+  async function refresh() { setData(await api.getState()) }
+  useEffect(() => { refresh().catch((e) => setError(e.message)).finally(() => setLoading(false)) }, [])
+
+  async function run(task) {
+    if (busy) return
+    setBusy(true); setError('')
+    try { await task() }
+    catch (e) { setError(`${e.message}. Check refund history and activity before retrying.`) }
+    finally {
+      try { await refresh() } catch (e) { setError(`Could not refresh ledger: ${e.message}`) }
+      setBusy(false)
+    }
+  }
+
+  function show(res) {
+    setMessages((m) => [...m, { from: 'agent', text: res.reply, citations: res.citations || [] }])
+    setProposal(res.proposal || null)
+    if (res.steps) setData((d) => ({ ...d, steps: res.steps }))
+  }
+
+  const send = (text) => run(async () => {
+    setMessages((m) => [...m, { from: 'user', text }])
+    setProposal(null); setSent(null)
+    show(await api.sendChat(session, text, chaos))
+  })
+
+  const confirm = () => run(async () => {
+    if (!proposal) return
+    const order = proposal.order_id
+    setOpen(false)
+    const res = await api.approve(proposal.action_id, chaos)
+    show(res); setSent(order)
+    if (res.retry_count > 0) setMessages((m) => [...m, { from: 'agent', text: `Recovery complete: ${res.retry_count} simulated gateway failures were retried using the same refund request key.` }])
+  })
+
+  const resetDemo = () => {
+    if (!window.confirm('Reset all demo refunds, actions and gateway attempt counters?')) return
+    run(async () => {
+      await api.reset()
+      setMessages([]); setProposal(null); setSent(null); setData({ orders: [], refunds: [], steps: [] })
+      setSession(crypto.randomUUID())
+    })
+  }
+
+  const result = sent ? data.refunds.find((r) => r.order_id === sent)?.state : null
+  return <>
+    <main>
+      <Chat messages={messages} proposal={proposal} busy={busy} error={error} result={result}
+        onSend={send} onReview={() => setOpen(true)} onChaos={() => setChaos(true)} />
+      <Tables {...data} loading={loading} chaos={chaos} onChaos={setChaos} onReset={resetDemo} />
+    </main>
+    {open && proposal && <ApprovalDialog proposal={proposal} busy={busy} onClose={() => setOpen(false)} onConfirm={confirm} />}
+  </>
+}
