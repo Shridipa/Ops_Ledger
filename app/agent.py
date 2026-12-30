@@ -29,7 +29,7 @@ def check_eligibility(order_id,reason):
  o=lookup_order(order_id)
  if not o:return {"error":"Unknown order ID"}
  decision=evaluate(o,reason,AS_OF); qid=str(uuid.uuid4()); c=connect(); c.execute("INSERT INTO quotes VALUES(?,?,?,?,?,?,?)",(qid,order_id,reason,decision.amount_paise,int(decision.eligible),json.dumps(decision.sections),datetime.utcnow().isoformat())); c.commit(); c.close()
- return {"quote_id":qid,"eligible":decision.eligible,"amount_paise":decision.amount_paise,"sections":decision.sections,"reason":decision.reason}
+ return {"quote_id":qid,"order_id":order_id,"eligible":decision.eligible,"amount_paise":decision.amount_paise,"sections":decision.sections,"reason":decision.reason}
 def propose_refund(quote_id):
  c=connect(); q=c.execute("SELECT * FROM quotes WHERE id=?",(quote_id,)).fetchone()
  if not q or not q["eligible"]:c.close();return {"error":"No eligible quote"}
@@ -109,7 +109,7 @@ def model_turn(message,session_id,state):
                     if not result.get("sections"):evidence.append({"weak_retrieval":True})
                     evidence.extend({"sections":[x["id"]],"numbers":re.findall(r"\d+(?:\.\d+)?%?",x["text"])} for x in result.get("sections",[]))
                 if name=="lookup_order" and result.get("id"):evidence.append({"numbers":[result["id"]]})
-                if name=="check_eligibility":evidence.append({"sections":result.get("sections",[]),"numbers":[str(result.get("amount_paise",0)),str(result.get("amount_paise",0)/100)]})
+                if name=="check_eligibility":evidence.append({"sections":result.get("sections",[]),"numbers":[result.get("order_id",""),str(result.get("amount_paise",0)),str(result.get("amount_paise",0)/100)]})
                 if name=="propose_refund" and result.get("action_id"):state["pending_action"]=result["action_id"]
                 if provider=="gemini":contents.append({"role":"user","parts":[{"functionResponse":{"name":name,"response":{"result":result}}}]})
                 else:messages.append({"role":"tool","tool_call_id":call["id"],"content":json.dumps(result)})
