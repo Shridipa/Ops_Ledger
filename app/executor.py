@@ -1,5 +1,5 @@
 import uuid,time,json
-from datetime import datetime
+from datetime import datetime, timezone
 from .db import connect,audit,AS_OF
 from .gateway import Gateway
 from .rules import evaluate
@@ -8,7 +8,7 @@ class Executor:
  def _finish_success(self,c,action,q,o,key):
   prior=c.execute("SELECT id FROM refunds WHERE order_id=? OR idempotency_key=?",(o["id"],key)).fetchone()
   rid=prior["id"] if prior else str(uuid.uuid4())
-  if not prior:c.execute("INSERT INTO refunds VALUES(?,?,?,?,?,?)",(rid,o["id"],q["amount_paise"],key,"REFUNDED",datetime.utcnow().isoformat()))
+  if not prior:c.execute("INSERT INTO refunds VALUES(?,?,?,?,?,?)",(rid,o["id"],q["amount_paise"],key,"REFUNDED",datetime.now(timezone.utc).isoformat()))
   c.execute("UPDATE orders SET status='REFUNDED' WHERE id=?",(o["id"],));c.execute("UPDATE actions SET status='REFUNDED',result=? WHERE id=?",(json.dumps({"refund_id":rid}),action));audit(c,action,"REFUNDED",{"refund_id":rid});c.commit();return {"status":"REFUNDED","refund_id":rid,"amount_paise":q["amount_paise"]}
  def _compensate(self,c,action,o,reason):
   try:c.execute("UPDATE shipments SET status='SHIPPED' WHERE order_id=?",(o["id"],));c.execute("UPDATE actions SET status='COMPENSATED',result=? WHERE id=?",(json.dumps({"reason":reason}),action));audit(c,action,"COMPENSATED_SHIPMENT_REINSTATED");c.commit();return {"status":"COMPENSATED","reason":reason}
