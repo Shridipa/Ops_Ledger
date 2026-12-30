@@ -377,6 +377,14 @@ def chat(message,session_id,chaos=False):
     # This prevents a question containing the word 'refund' from becoming a refund proposal.
     if is_order_policy_explanation(message, state.get("current_order")):
         result=explain_order_policy(explicit_order or state["current_order"])
+    elif (
+        explicit_order
+        and re.search(r"\\b(customer note|customer notes|note says|message says)\\b", message, re.I)
+        and re.search(r"\\b(refund|return)\\b", message, re.I)
+    ):
+        # Keep quoted customer-note content out of the model tool loop. The
+        # deterministic rules engine evaluates the order and reason instead.
+        result=keyword_reply(message,session_id,state)
     else:
         result=model_turn(message,session_id,state)
     if result is None:
