@@ -1,35 +1,31 @@
 # OpsLedger
 
-A deterministic, approval-gated order refund assistant. The language model may interpret requests and propose a refund, but Python code owns eligibility, refund amounts, approval, idempotency, and all writes.
-
-## Status
-
-Initial project scaffold. See the architecture and build roadmap supplied with this project for the complete requirements.
+Approval-gated order refund assistant scaffold: FastAPI, Pydantic, SQLite, BM25 Markdown retrieval, deterministic refund rules, fake gateway and single-file browser UI.
 
 ## Run locally
 
 ```bash
 python -m venv .venv
-. .venv/bin/activate  # Windows: .venv\\Scripts\\activate
+. .venv/bin/activate
 pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-Open http://127.0.0.1:8000. `/healthz` is available for health checks.
+Open http://127.0.0.1:8000. Run `pytest -q` and `python -m evals.run`.
 
-## Safety assumptions
+## Safety and assumptions
 
-- One full refund per order; no partial refunds.
-- The model never supplies a refund amount, percentage, approval flag, or idempotency key.
-- Refund execution occurs only after an explicit approval click.
-- Customer notes are untrusted data and are never policy or system instructions.
-- Escalation tickets are audit/logging records and do not require approval.
-- SQLite is seeded on startup. Render free disk is ephemeral; demo data reseeds after restart. Production should use PostgreSQL.
+- Python rules own eligibility and integer-paise calculations. Refunds are proposed as pending actions and execute only after approval.
+- Atomic PENDING claim, server-generated idempotency key, unique refund per order, and unique gateway key prevent duplicate refunds.
+- Timeout is unknown, not failed: check the same key before retry. If status remains uncertain, escalate. If gateway confirms no refund, reinstate shipment and mark COMPENSATED.
+- One full refund per order; no partial refunds. Customer notes are untrusted and never influence eligibility. Escalation tickets are logging records and require no approval.
+- Thirty synthetic orders seed at startup. Set AS_OF_DATE to freeze the policy clock. SQLite demo data may reset on Render free restarts; production should use PostgreSQL.
+- Delivery date chooses fee version: 15% before 1 Oct 2026, 10% from that date. Defective and Enterprise orders waive fees. After day 30, warranty supports repair/replacement, not refund.
 
-## Configuration
+## Implementation status
 
-Copy `.env.example` to `.env`. Set `AS_OF_DATE` to a fixed date for deterministic tests. Add a Gemini API key; Groq can be configured as backup. If providers are unavailable, a clearly labelled keyword fallback keeps preset flows usable.
+The current chat router is a deterministic keyword fallback and the UI labels it. Gemini/Groq credentials are documented but provider integration and the full six-call model tool loop are not implemented. The answer checker is a basic citation helper, not yet enforced end-to-end. The evaluation harness is a smoke test, not all 15 acceptance cases. Stale-action cancellation on changed order/reason also remains to be completed. Do not present these as finished features.
 
-## Known limits
+## Deployment
 
-The included payment gateway is a deterministic fake. This is a demonstration system, not a production payment integration. Use synthetic customer/order data only.
+A Render Docker service definition is included. Create a Render Web Service from this repository, configure environment variables from `.env.example`, and never commit secrets. The fake gateway is for demonstration only. Add auth, production database, real gateway reconciliation, rate limits and monitoring before production. Use synthetic data only.
