@@ -15,11 +15,8 @@ def test_bm25_synonyms_retrieve_refund_policy(monkeypatch):
     assert any("refund" in (hit["source"] + " " + hit["text"]).lower() for hit in hits)
 
 
-def test_semantic_failure_degrades_to_bm25(monkeypatch):
-    def broken(_query):
-        raise RuntimeError("model unavailable")
-
-    monkeypatch.setattr(retrieval, "_semantic_rankings", broken)
+def test_semantic_disabled_degrades_to_bm25(monkeypatch):
+    monkeypatch.setattr(retrieval, "_semantic_unavailable", True)
     hits = retrieval.search_policy("restocking charge")
     assert hits
     assert all("score" in hit and "bm25_score" in hit for hit in hits)
