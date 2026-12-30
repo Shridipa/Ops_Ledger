@@ -24,3 +24,15 @@ def test_semantic_disabled_degrades_to_bm25(monkeypatch):
 
 def test_empty_query_returns_no_policy_hits():
     assert retrieval.search_policy("   ") == []
+
+
+def test_semantic_noise_is_filtered_from_warranty_query(monkeypatch):
+    monkeypatch.setattr(retrieval, "_semantic_rankings", lambda query: [
+        (i, 0.91 - i * 0.01) for i in range(len(retrieval.SECTIONS))
+    ])
+    hits = retrieval.search_policy(
+        "If a faulty product is outside the normal return window, can I get money back?"
+    )
+    ids = [hit["id"] for hit in hits]
+    assert any("warranty" in hit["source"].lower() or "WR §" in hit["id"] for hit in hits)
+    assert not any(hit["id"] == "CN §3 Failed refund" for hit in hits)
