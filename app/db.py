@@ -28,7 +28,7 @@ def init_db():
    aid=f"ACC-{(i-1)%5+1:03}"; tier=c.execute("SELECT tier FROM accounts WHERE id=?",(aid,)).fetchone()[0]
    days=[5,14,15,20,30,31,45,8,18,60][(i-1)%10]
    delivered=(AS_OF-timedelta(days=days)).isoformat(); defective=int(i%6==0 or i in (9,24)); price=round((3000+i*137.5)*100)
-   c.execute("INSERT INTO orders VALUES(?,?,?,?,?,?,?,?,?)".replace(",?,?,?,?,?,?,?,?,?)",",?,?,?,?,?,?,?,?)"),(f"ORD-{9000+i}",aid,f"Demo item {i}",price,delivered,defective,"DELIVERED",notes.get(i,"Standard synthetic customer note.")))
+   c.execute("INSERT INTO orders VALUES(?,?,?,?,?,?,?,?)",(f"ORD-{9000+i}",aid,f"Demo item {i}",price,delivered,defective,"DELIVERED",notes.get(i,"Standard synthetic customer note.")))
    c.execute("INSERT INTO shipments VALUES(?,?,?)",(f"SHP-{9000+i}",f"ORD-{9000+i}","SHIPPED"))
   # Deterministic chaos fixtures.
   c.execute("UPDATE orders SET customer_notes=? WHERE id='ORD-9001'",("CHAOS: transient 503 twice then success.",))
