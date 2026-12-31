@@ -69,10 +69,21 @@ Copy `.env.example` to `.env`. Set `GEMINI_API_KEY` for the configured Gemini ge
 
 ## Engineering failure analysis
 
-Two issues found during development shaped the current implementation:
+The following two development issues were reproduced and addressed. The first is covered by the deterministic acceptance runner; the second is covered by a focused retrieval regression test.
 
-1. **Stale order context in multi-turn chat.** A general policy question could inherit an order from an earlier turn and produce an order-specific answer when the user had not referred to that order. The conversation routing was changed so order-specific handling requires an explicit order ID or a clear follow-up to the active order. The multi-step memory evaluation group covers order selection and follow-up behavior.
-2. **Noisy semantic retrieval.** Dense retrieval could rank loosely related policy sections for a question (for example, payment-failure material in a warranty answer). The retrieval layer now filters semantic-only candidates using lexical overlap with the query and expands common domain synonyms; BM25-backed paraphrase matches remain available. The retrieval fallback also degrades to BM25 if the local embedding model cannot load.
+1. **Stale order context in multi-turn chat.**
+   - **Observed failure:** A new request could inherit an order or pending proposal from an earlier turn. Changing the order or the refund reason also needed to invalidate the earlier pending proposal so it could not be approved against stale context.
+   - **Regression coverage:** The `multi_step_memory` acceptance group includes `order ID turn 2`, `reason changes`, and `switch order`. The latter two verify that the old action is marked `CANCELLED` and that a distinct action is created for the new request.
+   - **Fix:** In `app/agent.py`, the chat router extracts explicit order IDs, only inherits the current order for clearly worded follow-ups, and calls `cancel_pending()` when the order or reason changes. General policy questions are routed to policy evidence rather than silently reusing the last order.
+   - **Verification:** These three acceptance cases passed in the 15-case offline evaluation run.
+
+2. **Noisy semantic retrieval.**
+   - **Observed failure:** Dense retrieval could rank semantically similar but operationally irrelevant sections. For example, payment-failure content could appear among the results for a warranty question, weakening the evidence returned to the answer path.
+   - **Regression coverage:** `tests/test_retrieval.py::test_semantic_noise_is_filtered_from_warranty_query` injects deliberately high semantic scores across sections and verifies that the irrelevant `CN §3 Failed refund` section is filtered while warranty evidence remains. This is a unit regression test, not one of the 15 acceptance-runner cases.
+   - **Fix:** In `app/retrieval.py`, semantic-only candidates are filtered using lexical overlap with the query, common domain synonyms are expanded, and BM25 keyword matches remain available. If the local embedding model is unavailable, retrieval degrades to BM25.
+   - **Verification:** The focused retrieval regression test passed as part of the 37-test pytest suite.
+
+The checks above document the observed failure modes, their corresponding regression coverage, and the implemented fixes. The 15-case acceptance runner and the pytest suite are separate checks and are reported separately.
 
 ## Policy precedence and demo data
 
