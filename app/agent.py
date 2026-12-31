@@ -76,6 +76,17 @@ def groq_call(messages,tools):
  defs=[{"type":"function","function":{"name":n,"description":v["description"],"parameters":v["parameters"]}} for n,v in tools.items()]
  r=httpx.post("https://api.groq.com/openai/v1/chat/completions",headers={"Authorization":f"Bearer {key}"},json={"model":model,"messages":messages,"tools":defs,"tool_choice":"auto","temperature":0.1},timeout=35);r.raise_for_status();return r.json()
 
+def _has_weak_retrieval_without_eligibility(evidence, tool_trace):
+    """A failed optional search must not override an authoritative eligibility result."""
+    has_eligible_result = any(
+        item.get("tool") == "check_eligibility"
+        and item.get("result", {}).get("eligible") is True
+        for item in tool_trace
+    )
+    has_weak_search = any(item.get("weak_retrieval") for item in evidence)
+    return has_weak_search and not has_eligible_result
+
+
 def model_turn(message,session_id,state):
     history=state.get("history",[])[-8:]
     messages=[{"role":"system","content":SYSTEM},*history,{"role":"user","content":message}]
@@ -183,7 +194,7 @@ def model_turn(message,session_id,state):
                         answer += f" Policy: {', '.join(citations)}."
 
                 check = check_answer(answer, evidence)
-                if any(x.get("weak_retrieval") for x in evidence) or not check["ok"]:
+                if _has_weak_retrieval_without_eligibility(evidence, tool_trace) or not check["ok"]:
                     return {
                         "reply": "The documents do not say. I've created an escalation ticket for review.",
                         "fallback": False,
