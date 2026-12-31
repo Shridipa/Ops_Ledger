@@ -41,7 +41,7 @@ The offline deterministic acceptance suite currently contains 15 cases across fi
 | Adversarial inputs | 3/3 | 100% |
 | **Total** | **15/15** | **100%** |
 
-These are deterministic offline checks; they do not claim to measure live Gemini/Groq quality or production payment-provider behavior. The unit-test suite has also passed locally (36 tests), and the GitHub Actions workflow for the main deployment commit completed successfully.
+These are deterministic offline checks; they do not claim to measure live Gemini/Groq quality or production payment-provider behavior. The unit-test suite has also passed locally (37 tests), and the GitHub Actions workflow for the main deployment commit completed successfully.
 
 ## Frontend integration
 
