@@ -31,6 +31,8 @@ def check_answer(answer, evidence):
     citations = CITATION.findall(answer)
     bad = [section for section in citations if section not in allowed]
     clean = CITATION.sub("", answer)
+    # Order IDs are identifiers, not standalone numeric claims.
+    clean = re.sub(r"\bORD-\d+\b", "", clean, flags=re.I)
     invalid = []
     for token in NUMBER.findall(clean):
         key = _numeric_key(token)
